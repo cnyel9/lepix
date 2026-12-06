@@ -52,12 +52,7 @@ import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.getString
 import androidx.compose.runtime.CompositionLocalProvider
-import com.nuvio.app.features.party.PartyRepository
-import com.nuvio.app.features.party.matches
-import com.nuvio.app.features.party.partyMediaKey
 import com.nuvio.app.features.streams.LocalSharedStream
-import com.nuvio.app.features.streams.LocalStreamHighlight
-import com.nuvio.app.features.streams.SharedStream
 
 private data class PendingP2pStreamOpen(
     val stream: StreamItem,
@@ -787,32 +782,9 @@ internal fun StreamDestination(
         }
     }
 
-    val partyState by PartyRepository.state.collectAsStateWithLifecycle()
-    val partyStream by PartyRepository.sharedStream.collectAsStateWithLifecycle()
-    val party = partyState.party
-    val contentKey = partyMediaKey(
-        metaType = launch.parentMetaType ?: launch.type,
-        metaId = launch.parentMetaId ?: effectiveVideoId,
-        season = launch.seasonNumber,
-        episode = launch.episodeNumber,
-    )
-    val partySource = party?.media?.takeIf { it.key == contentKey }?.source
-    val partySourceLabel = stringResource(Res.string.party_source)
-    val streamHighlight: (StreamItem) -> String? = remember(partySource, partySourceLabel) {
-        { stream -> if (partySource?.matches(stream) == true) partySourceLabel else null }
-    }
-    val sharedLabel = stringResource(Res.string.party_shared_by, party?.member(party.hostMemberId)?.displayName.orEmpty())
-    val isHost = party?.isHost == true
-    val sharedStream = remember(partyStream, sharedLabel, isHost, contentKey) {
-        partyStream
-            ?.takeIf { !isHost && it.mediaKey == contentKey }
-            ?.let { SharedStream(label = sharedLabel, stream = it.toStreamItem()) }
-    }
-
     Box(modifier = Modifier.fillMaxSize()) {
         CompositionLocalProvider(
-            LocalStreamHighlight provides streamHighlight,
-            LocalSharedStream provides sharedStream,
+            LocalSharedStream provides null,
         ) {
             StreamsScreen(
                 showLoadingScreen = showLoadingScreen,
@@ -839,7 +811,7 @@ internal fun StreamDestination(
                         resolvedResumeProgressFraction = resolvedResumeProgressFraction,
                         forceExternal = false,
                         forceInternal = false,
-                        saveForReuse = stream != sharedStream?.stream,
+                        saveForReuse = true,
                     )
                 },
                 onStreamActionOpen = { stream, openExternally, resolvedResumePositionMs, resolvedResumeProgressFraction ->

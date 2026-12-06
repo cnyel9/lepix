@@ -62,8 +62,6 @@ internal fun PlayerToolbar(
     onLockToggle: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    onPartyClick: (() -> Unit)? = null,
-    partyActive: Boolean = false,
     onSwitchEngineClick: (() -> Unit)? = null,
 ) {
     Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -73,14 +71,6 @@ internal fun PlayerToolbar(
                 description = stringResource(Res.string.cd_switch_player_engine),
                 icon = Icons.Rounded.SwapHoriz,
                 onClick = onSwitchEngineClick,
-            )
-        }
-        if (onPartyClick != null) {
-            PlayerAction(
-                description = stringResource(Res.string.party_title),
-                icon = Icons.Rounded.Groups,
-                onClick = onPartyClick,
-                tint = if (partyActive) MaterialTheme.colorScheme.primary else Color.White,
             )
         }
         PlayerAction(

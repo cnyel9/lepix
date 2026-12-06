@@ -7,7 +7,6 @@ import com.nuvio.app.features.profiles.NuvioProfile
 import com.nuvio.app.features.profiles.PinVerifyResult
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.profiles.profileAvatarImageUrl
-import com.nuvio.app.features.profiles.showAlreadyActiveProfileToast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -194,6 +193,15 @@ class NativeProfileSwitcherController {
 
 fun nativeTabSelect(tabName: String) {
     NativeTabBridge.requestTab(tabName)
+}
+
+private suspend fun showAlreadyActiveProfileToast(profile: NuvioProfile) {
+    NuvioToastController.show(
+        org.jetbrains.compose.resources.getString(
+            nuvio.composeapp.generated.resources.Res.string.profile_already_active,
+            profile.name,
+        ),
+    )
 }
 
 internal expect fun isLiquidGlassNativeTabBarSupported(): Boolean

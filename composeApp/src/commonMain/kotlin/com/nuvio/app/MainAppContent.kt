@@ -129,11 +129,6 @@ import com.nuvio.app.features.library.toMetaPreview
 import com.nuvio.app.features.membership.MemberAccessRepository
 import com.nuvio.app.features.notifications.EpisodeReleaseNotificationsRepository
 import com.nuvio.app.features.p2p.P2pSettingsRepository
-import com.nuvio.app.features.party.PartyEvent
-import com.nuvio.app.features.party.PartyMedia
-import com.nuvio.app.features.party.PartyRepository
-import com.nuvio.app.features.party.PartyScreen
-import com.nuvio.app.features.party.PartySync
 import com.nuvio.app.features.player.ExternalPlayerIntentResult
 import com.nuvio.app.features.player.externalPlaybackSession
 import com.nuvio.app.features.player.infusePlaybackCallbacks
@@ -149,13 +144,10 @@ import com.nuvio.app.features.player.HidePlayerSystemBars
 import com.nuvio.app.features.player.rememberExternalPlayerLauncher
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.settings.AccountSettingsScreen
-import com.nuvio.app.features.settings.AddonsSettingsScreen
 import com.nuvio.app.features.settings.ContinueWatchingSettingsScreen
 import com.nuvio.app.features.settings.HomescreenSettingsScreen
 import com.nuvio.app.features.settings.LicensesAttributionsSettingsScreen
 import com.nuvio.app.features.settings.MetaScreenSettingsScreen
-import com.nuvio.app.features.settings.PluginsSettingsScreen
-import com.nuvio.app.features.settings.SupportersContributorsSettingsScreen
 import com.nuvio.app.features.settings.ThemeSettingsRepository
 import com.nuvio.app.features.streams.BingeGroupCacheRepository
 import com.nuvio.app.features.streams.StreamAutoPlayPolicy
@@ -214,7 +206,6 @@ internal fun MainAppContent(
     onTabTitles: ((home: String, search: String, library: String, profile: String, switchProfile: String, addProfile: String) -> Unit)? = null,
     appGateController: AppGateController? = null,
     onRootContentReady: ((Boolean) -> Unit)? = null,
-    onSwitchProfile: () -> Unit = {},
 ) {
         val navBackStack = rememberNavBackStack(navigationSavedStateConfiguration, initialRoute)
         val posterNavigation = remember { PosterNavigationState() }
@@ -364,15 +355,11 @@ internal fun MainAppContent(
     val continueWatchingSettingsTitle = stringResource(Res.string.compose_settings_page_continue_watching)
     val debridSettingsTitle = stringResource(Res.string.compose_settings_page_debrid)
     val downloadsTitle = stringResource(Res.string.compose_settings_root_downloads_title)
-    val addonsSettingsTitle = stringResource(Res.string.compose_settings_page_addons)
-    val pluginsSettingsTitle = stringResource(Res.string.compose_settings_page_plugins)
     val accountSettingsTitle = stringResource(Res.string.compose_settings_page_account)
-    val supportersSettingsTitle = stringResource(Res.string.compose_settings_page_supporters_contributors)
     val licensesSettingsTitle = stringResource(Res.string.compose_settings_page_licenses_attributions)
     val collectionsTitle = stringResource(Res.string.collections_header)
     val newCollectionTitle = stringResource(Res.string.collections_new)
     val detailsFallbackTitle = stringResource(Res.string.meta_section_details_title)
-    val watchPartyTitle = stringResource(Res.string.party_title)
     val isRemoteLibrarySource = librarySourceMode != LibrarySourceMode.LOCAL
     val appContentGeneration = if (ownsAppRuntime && appGateController != null) {
         val generation by appGateController.contentGeneration.collectAsStateWithLifecycle()
@@ -490,9 +477,7 @@ internal fun MainAppContent(
         }
     }
 
-    var profileSwitchLoading by remember { mutableStateOf(false) }
-
-    val rootContentReady = !ownsAppRuntime || (initialHomeReady && !profileSwitchLoading)
+    val rootContentReady = !ownsAppRuntime || initialHomeReady
     val launchOverlayVisible = ownsAppRuntime && showLaunchOverlay && !rootContentReady
     val launchOverlayState = remember(ownsAppRuntime, showLaunchOverlay) {
         MutableTransitionState(
@@ -516,14 +501,12 @@ internal fun MainAppContent(
         liquidGlassNativeTabBarSupported,
         liquidGlassNativeTabBarEnabled,
         initialHomeReady,
-        profileSwitchLoading,
         useNativeNavigation,
     ) {
         val visible = !useNativeNavigation &&
             liquidGlassNativeTabBarSupported &&
             liquidGlassNativeTabBarEnabled &&
             initialHomeReady &&
-            !profileSwitchLoading &&
             currentRoute is TabsRoute
         NativeTabBridge.publishTabBarVisible(visible)
     }
@@ -704,21 +687,20 @@ internal fun MainAppContent(
 
     LaunchedEffect(
         initialHomeReady,
-        profileSwitchLoading,
         activeProfileIndex,
         showResumePromptOnLaunch,
     ) {
         if (!ownsAppRuntime) return@LaunchedEffect
-        if (!initialHomeReady || profileSwitchLoading) return@LaunchedEffect
+        if (!initialHomeReady) return@LaunchedEffect
         if (resumePromptItem != null) return@LaunchedEffect
-        if (currentRoute is StreamRoute || currentRoute is PlayerRoute || currentRoute is PartyRoute) return@LaunchedEffect
+        if (currentRoute is StreamRoute || currentRoute is PlayerRoute) return@LaunchedEffect
         if (showResumePromptOnLaunch) {
             resumePromptItem = ResumePromptRepository.consumeResumePrompt()
         }
     }
 
     LaunchedEffect(currentRoute) {
-        val inPlaybackFlow = currentRoute is StreamRoute || currentRoute is PlayerRoute || currentRoute is PartyRoute
+        val inPlaybackFlow = currentRoute is StreamRoute || currentRoute is PlayerRoute
         if (inPlaybackFlow) {
             resumePromptItem = null
         }
@@ -747,9 +729,6 @@ internal fun MainAppContent(
 
                     is AppDeepLink.AddonInstall -> {
                         activateTab(AppScreenTab.Settings)
-                        navController.navigate(AddonsSettingsRoute(addonsSettingsTitle)) {
-                            launchSingleTop = true
-                        }
                         NuvioToastController.show(getString(Res.string.addons_modal_checking_title))
                         AddonRepository.initialize()
                         when (val result = AddonRepository.addAddon(deepLink.manifestUrl)) {
@@ -769,14 +748,6 @@ internal fun MainAppContent(
                     AppDeepLink.Downloads -> {
                         activateTab(AppScreenTab.Library)
                         navController.navigate(DownloadsRoute(downloadsTitle)) {
-                            launchSingleTop = true
-                        }
-                        AppDeepLinkRepository.markConsumed(deepLink)
-                    }
-
-                    is AppDeepLink.Party -> {
-                        appGateController?.appReady?.first { it }
-                        navController.navigate(PartyRoute(code = deepLink.code, title = watchPartyTitle)) {
                             launchSingleTop = true
                         }
                         AppDeepLinkRepository.markConsumed(deepLink)
@@ -1038,32 +1009,6 @@ internal fun MainAppContent(
             )
         }
 
-        fun openPartyMedia(media: PartyMedia) {
-            if (navController.currentRoute is PlayerRoute) navController.popBackStack()
-            val resumePositionMs = PartyRepository.playback.value
-                ?.takeIf { it.mediaKey == null || it.mediaKey == media.key }
-                ?.let { PartySync.expectedPositionMs(it, PartyRepository.nowMs()) }
-            launchPlaybackWithDownloadPreference(
-                type = media.type,
-                videoId = media.videoId ?: media.metaId,
-                parentMetaId = media.metaId,
-                parentMetaType = media.metaType,
-                title = media.title,
-                logo = media.logo,
-                poster = media.poster,
-                background = media.background,
-                seasonNumber = media.season,
-                episodeNumber = media.episode,
-                episodeTitle = media.episodeTitle,
-                episodeThumbnail = null,
-                pauseDescription = null,
-                resumePositionMs = resumePositionMs,
-                resumeProgressFraction = null,
-                manualSelection = true,
-                startFromBeginning = resumePositionMs == null,
-            )
-        }
-
         val onPlay: ContentPlayAction =
             { type, videoId, parentMetaId, parentMetaType, title, logo, poster, background, seasonNumber, episodeNumber, episodeTitle, episodeThumbnail, pauseDescription, resumePositionMs ->
                 launchPlaybackWithDownloadPreference(
@@ -1109,23 +1054,6 @@ internal fun MainAppContent(
                     startFromBeginning = false,
                 )
             }
-
-        LaunchedEffect(Unit) {
-            if (!ownsAppRuntime) return@LaunchedEffect
-            PartyRepository.events.collect { event ->
-                val message = when (event) {
-                    is PartyEvent.MemberJoined -> getString(Res.string.party_member_joined, event.name)
-                    is PartyEvent.MemberLeft -> getString(Res.string.party_member_left, event.name)
-                    PartyEvent.Removed -> getString(Res.string.party_removed)
-                    PartyEvent.Ended -> getString(Res.string.party_ended)
-                    is PartyEvent.MediaChanged -> getString(Res.string.party_media_changed, event.media.title)
-                    is PartyEvent.ControlChanged -> getString(
-                        if (event.hostOnly) Res.string.party_control_host_only else Res.string.party_control_everyone,
-                    )
-                }
-                NuvioToastController.show(message)
-            }
-        }
 
         val onCatalogClick: (HomeCatalogSection) -> Unit = { section ->
             val launchId = CatalogLaunchStore.put(
@@ -1452,7 +1380,6 @@ internal fun MainAppContent(
                                 onDownloadsClick = { navController.navigate(DownloadsRoute(downloadsTitle)) },
                                 onContinueWatchingClick = onContinueWatchingClick,
                                 onContinueWatchingLongPress = onContinueWatchingLongPress,
-                                onSwitchProfile = onSwitchProfile,
                                 onSettingsPageClick = if (useNativeNavigation && !isTabletLayout) {
                                     { pageName, title ->
                                         navController.navigate(SettingsPageRoute(pageName, title))
@@ -1463,18 +1390,7 @@ internal fun MainAppContent(
                                 onHomescreenSettingsClick = { navController.navigate(HomescreenSettingsRoute(homescreenSettingsTitle)) },
                                 onMetaScreenSettingsClick = { navController.navigate(MetaScreenSettingsRoute(metaScreenSettingsTitle)) },
                                 onContinueWatchingSettingsClick = { navController.navigate(ContinueWatchingSettingsRoute(continueWatchingSettingsTitle)) },
-                                onAddonsSettingsClick = { navController.navigate(AddonsSettingsRoute(addonsSettingsTitle)) },
-                                onPluginsSettingsClick = {
-                                    if (AppFeaturePolicy.pluginsEnabled) {
-                                        navController.navigate(PluginsSettingsRoute(pluginsSettingsTitle))
-                                    }
-                                },
                                 onAccountSettingsClick = { navController.navigate(AccountSettingsRoute(accountSettingsTitle)) },
-                                onSupportersContributorsSettingsClick = {
-                                    if (AppFeaturePolicy.supportersContributorsPageEnabled) {
-                                        navController.navigate(SupportersContributorsSettingsRoute(supportersSettingsTitle))
-                                    }
-                                },
                                 onLicensesAttributionsSettingsClick = {
                                     navController.navigate(LicensesAttributionsSettingsRoute(licensesSettingsTitle))
                                 },
@@ -1496,7 +1412,6 @@ internal fun MainAppContent(
                                     null
                                 },
                                 onCollectionsSettingsClick = { navController.navigate(CollectionsRoute(collectionsTitle)) },
-                                onWatchPartySettingsClick = { navController.navigate(PartyRoute(title = watchPartyTitle)) },
                                 onFolderClick = { collectionId, folderId ->
                                     val folderTitle = CollectionRepository.collections.value
                                         .firstOrNull { it.id == collectionId }
@@ -1526,16 +1441,6 @@ internal fun MainAppContent(
                             }
                         },
                         onTabSelected = ::handleRootTabClick,
-                        onProfileSelected = { profile ->
-                            if (profile.profileIndex != ProfileRepository.state.value.activeProfile?.profileIndex) {
-                                profileSwitchLoading = true
-                                NativeTabBridge.publishTabBarVisible(false)
-                                activateTab(AppScreenTab.Home)
-                                ProfileRepository.selectProfile(profile.profileIndex)
-                                SyncManager.pullAllForProfile(profile.profileIndex)
-                            }
-                        },
-                        onAddProfileRequested = onSwitchProfile,
                     )
                 }
                 entry<DetailRoute> { route ->
@@ -1599,7 +1504,6 @@ internal fun MainAppContent(
                         onExternalPlayerLaunch = { launch -> lastExternalPlayerLaunch = launch },
                         launchExternalPlayer = launchExternalPlayer,
                         openExternalStreamUrl = ::openExternalStreamUrl,
-                        onOpenPartyMedia = ::openPartyMedia,
                     )
                 }
                 entry<CatalogRoute> { route ->
@@ -1653,39 +1557,9 @@ internal fun MainAppContent(
                         onOpenDownload = ::openDownloadedItem,
                     )
                 }
-                entry<AddonsSettingsRoute> { route ->
-                    SettingsDestination(route, navController) { onBack ->
-                        AddonsSettingsScreen(onBack = onBack)
-                    }
-                }
-                if (AppFeaturePolicy.pluginsEnabled) {
-                    entry<PluginsSettingsRoute> { route ->
-                        SettingsDestination(route, navController) { onBack ->
-                            PluginsSettingsScreen(onBack = onBack)
-                        }
-                    }
-                }
-                entry<PartyRoute> { route ->
-                    SettingsDestination(route, navController) { onBack ->
-                        PartyScreen(
-                            initialCode = route.code,
-                            onBack = onBack,
-                            onWatch = ::openPartyMedia,
-                        )
-                    }
-                }
                 entry<AccountSettingsRoute> { route ->
                     SettingsDestination(route, navController) { onBack ->
                         AccountSettingsScreen(onBack = onBack)
-                    }
-                }
-                entry<SupportersContributorsSettingsRoute> { route ->
-                    SettingsDestination(route, navController) { onBack ->
-                        if (AppFeaturePolicy.supportersContributorsPageEnabled) {
-                            SupportersContributorsSettingsScreen(onBack = onBack)
-                        } else {
-                            LaunchedEffect(Unit) { onBack() }
-                        }
                     }
                 }
                 entry<LicensesAttributionsSettingsRoute> { route ->
@@ -2106,13 +1980,6 @@ internal fun MainAppContent(
                     profile = launchOverlayProfile,
                     modifier = Modifier.fillMaxSize(),
                 )
-            }
-
-            if (profileSwitchLoading) {
-                LaunchedEffect(Unit) {
-                    kotlinx.coroutines.delay(1200)
-                    profileSwitchLoading = false
-                }
             }
 
             NuvioFloatingPrompt(

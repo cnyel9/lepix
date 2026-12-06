@@ -5,8 +5,6 @@ import com.nuvio.app.core.ui.CustomThemeColors
 import com.nuvio.app.core.ui.NativeTabBridge
 import com.nuvio.app.core.ui.ThemeColors
 import com.nuvio.app.features.membership.MemberAccessRepository
-import com.nuvio.app.features.membership.availableAppThemes
-import com.nuvio.app.features.membership.resolveAppTheme
 import com.nuvio.app.features.membership.resolveCustomThemeColors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,7 +18,8 @@ object ThemeSettingsRepository {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val _selectedThemePreference = MutableStateFlow<AppTheme?>(null)
     val selectedThemePreference: StateFlow<AppTheme?> = _selectedThemePreference.asStateFlow()
-    private val _selectedTheme = MutableStateFlow(AppTheme.WHITE)
+    // Tema aplikasi terkunci: Delima (CRIMSON) dengan AMOLED selalu aktif, tanpa saklar.
+    private val _selectedTheme = MutableStateFlow(AppTheme.CRIMSON)
     val selectedTheme: StateFlow<AppTheme> = _selectedTheme.asStateFlow()
 
     private val _customThemePreference = MutableStateFlow(CustomThemeColors.Default)
@@ -28,7 +27,7 @@ object ThemeSettingsRepository {
     private val _customThemeColors = MutableStateFlow(CustomThemeColors.solid(CustomThemeColors.Default.second))
     val customThemeColors: StateFlow<CustomThemeColors> = _customThemeColors.asStateFlow()
 
-    private val _amoledEnabled = MutableStateFlow(false)
+    private val _amoledEnabled = MutableStateFlow(true)
     val amoledEnabled: StateFlow<Boolean> = _amoledEnabled.asStateFlow()
 
     private val _liquidGlassNativeTabBarEnabled = MutableStateFlow(false)
@@ -58,13 +57,13 @@ object ThemeSettingsRepository {
 
     fun clearLocalState() {
         hasLoaded = false
-        _selectedThemePreference.value = null
-        _selectedTheme.value = AppTheme.WHITE
+        _selectedThemePreference.value = AppTheme.CRIMSON
+        _selectedTheme.value = AppTheme.CRIMSON
         _customThemePreference.value = CustomThemeColors.Default
         _customThemeColors.value = CustomThemeColors.solid(CustomThemeColors.Default.second)
-        _amoledEnabled.value = false
+        _amoledEnabled.value = true
         _liquidGlassNativeTabBarEnabled.value = false
-        NativeTabBridge.publishAccentColor(ThemeColors.White.nativeAccentHex)
+        NativeTabBridge.publishAccentColor(ThemeColors.Crimson.nativeAccentHex)
         NativeTabBridge.publishLiquidGlassEnabled(false)
         _selectedAppLanguage.value = AppLanguage.DEVICE
         _navBarGlowEnabled.value = true
@@ -73,20 +72,13 @@ object ThemeSettingsRepository {
 
     private fun loadFromDisk() {
         hasLoaded = true
-        val stored = ThemeSettingsStorage.loadSelectedTheme()
-        val theme = if (stored != null) {
-            try {
-                AppTheme.valueOf(stored)
-            } catch (_: IllegalArgumentException) {
-                null
-            }
-        } else {
-            null
-        }
-        _selectedThemePreference.value = theme
+        // Nilai tema dan AMOLED tersimpan dari pengguna lama diabaikan dan ditimpa kunci.
+        _selectedThemePreference.value = AppTheme.CRIMSON
+        ThemeSettingsStorage.saveSelectedTheme(AppTheme.CRIMSON.name)
         _customThemePreference.value = CustomThemeColors.decode(ThemeSettingsStorage.loadCustomThemeColors())
         applyEffectiveTheme()
-        _amoledEnabled.value = ThemeSettingsStorage.loadAmoledEnabled() ?: false
+        _amoledEnabled.value = true
+        ThemeSettingsStorage.saveAmoledEnabled(true)
         val liquidGlassEnabled = ThemeSettingsStorage.loadLiquidGlassNativeTabBarEnabled() ?: false
         _liquidGlassNativeTabBarEnabled.value = liquidGlassEnabled
         NativeTabBridge.publishLiquidGlassEnabled(liquidGlassEnabled)
@@ -98,31 +90,26 @@ object ThemeSettingsRepository {
     }
 
     fun setTheme(theme: AppTheme) {
+        // Terkunci: permintaan ganti tema apa pun selalu berakhir di CRIMSON.
         ensureLoaded()
-        val access = MemberAccessRepository.access.value
-        if (theme !in availableAppThemes(access.entitlements)) return
-        if (_selectedThemePreference.value == theme) return
-        _selectedThemePreference.value = theme
-        ThemeSettingsStorage.saveSelectedTheme(theme.name)
+        _selectedThemePreference.value = AppTheme.CRIMSON
+        ThemeSettingsStorage.saveSelectedTheme(AppTheme.CRIMSON.name)
         applyEffectiveTheme()
     }
 
     fun setCustomTheme(colors: CustomThemeColors) {
+        // Terkunci: tema kustom tidak boleh mengalahkan CRIMSON, jadi diabaikan.
         ensureLoaded()
-        val access = MemberAccessRepository.access.value
-        val selectedColors = resolveCustomThemeColors(colors, access.tier)
-        ThemeSettingsStorage.saveCustomThemeColors(selectedColors.encode())
-        ThemeSettingsStorage.saveSelectedTheme(AppTheme.CUSTOM.name)
-        _customThemePreference.value = selectedColors
-        _selectedThemePreference.value = AppTheme.CUSTOM
+        _selectedThemePreference.value = AppTheme.CRIMSON
+        ThemeSettingsStorage.saveSelectedTheme(AppTheme.CRIMSON.name)
         applyEffectiveTheme()
     }
 
     fun setAmoled(enabled: Boolean) {
+        // Terkunci: AMOLED selalu aktif apa pun nilai yang diminta.
         ensureLoaded()
-        if (_amoledEnabled.value == enabled) return
-        _amoledEnabled.value = enabled
-        ThemeSettingsStorage.saveAmoledEnabled(enabled)
+        _amoledEnabled.value = true
+        ThemeSettingsStorage.saveAmoledEnabled(true)
     }
 
     fun setLiquidGlassNativeTabBar(enabled: Boolean) {
@@ -167,11 +154,11 @@ object ThemeSettingsRepository {
     }
 
     private fun applyEffectiveTheme() {
+        // Resolusi tema efektif selalu CRIMSON, tanpa melihat preferensi,
+        // entitlement, atau warna tema kustom yang tersimpan.
         val access = MemberAccessRepository.access.value
-        val effective = resolveAppTheme(
-            selectedTheme = _selectedThemePreference.value,
-            entitlements = access.entitlements,
-        )
+        val effective = AppTheme.CRIMSON
+        _selectedThemePreference.value = effective
         _customThemeColors.value = resolveCustomThemeColors(_customThemePreference.value, access.tier)
         _selectedTheme.value = effective
         NativeTabBridge.publishAccentColor(

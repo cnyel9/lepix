@@ -34,7 +34,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.nuvio
-import com.nuvio.app.features.p2p.P2pSettingsRepository
 import com.nuvio.app.features.player.PlayerSettingsRepository
 import com.nuvio.app.isIos
 import com.nuvio.app.supportsPosterNavigationMotion
@@ -80,9 +79,7 @@ internal data class SettingsSearchEntry(
 internal fun settingsSearchEntries(
     isTablet: Boolean,
     pluginsEnabled: Boolean,
-    supportersContributorsPageEnabled: Boolean,
     accountDeletionEnabled: Boolean,
-    personalMediaAddonCopyEnabled: Boolean,
     liquidGlassNativeTabBarSupported: Boolean,
     switchProfileAvailable: Boolean,
     checkForUpdatesAvailable: Boolean,
@@ -93,26 +90,17 @@ internal fun settingsSearchEntries(
     val advancedCategory = stringResource(SettingsCategory.System.labelRes)
 
     val accountPage = stringResource(Res.string.compose_settings_page_account)
-    val trackingPage = stringResource(Res.string.compose_settings_page_tracking)
-    val appearancePage = stringResource(Res.string.settings_appearance_title)
     val layoutPage = stringResource(Res.string.compose_settings_page_layout)
     val advancedPage = stringResource(Res.string.compose_settings_page_advanced)
-    val contentDiscoveryPage = stringResource(Res.string.compose_settings_page_content_discovery)
     val playbackPage = stringResource(Res.string.compose_settings_page_playback)
     val streamsPage = stringResource(Res.string.compose_settings_page_streams)
-    val integrationsPage = stringResource(Res.string.compose_settings_page_integrations)
     val notificationsPage = stringResource(Res.string.compose_settings_page_notifications)
-    val supportersPage = stringResource(Res.string.compose_settings_page_supporters_contributors)
     val licensesPage = stringResource(Res.string.compose_settings_page_licenses_attributions)
     val homeLayoutPage = stringResource(Res.string.compose_settings_page_homescreen)
     val detailPage = stringResource(Res.string.compose_settings_page_meta_screen)
     val continueWatchingPage = stringResource(Res.string.compose_settings_page_continue_watching)
     val posterStylePage = stringResource(Res.string.compose_settings_page_poster_customization)
-    val addonsPage = stringResource(Res.string.compose_settings_page_addons)
-    val pluginsPage = stringResource(Res.string.compose_settings_page_plugins)
     val collectionsPage = stringResource(Res.string.collections_header)
-    val tmdbPage = stringResource(Res.string.compose_settings_page_tmdb_enrichment)
-    val mdbListPage = stringResource(Res.string.compose_settings_page_mdblist_ratings)
 
     val categories = SettingsCategory.entries.associateWith { stringResource(it.labelRes) }
     val pageTitles = SettingsPage.entries.associateWith { stringResource(it.titleRes) }
@@ -120,7 +108,7 @@ internal fun settingsSearchEntries(
         PlayerSettingsRepository.ensureLoaded()
         PlayerSettingsRepository.uiState
     }.collectAsStateWithLifecycle()
-    val playbackSections = visiblePlaybackSections(isIos, playerSettings.androidPlaybackEngine, P2pSettingsRepository.isVisible)
+    val playbackSections = visiblePlaybackSections(isIos, playerSettings.androidPlaybackEngine)
     val entries = mutableListOf<SettingsSearchEntry>()
 
     fun add(
@@ -201,19 +189,6 @@ internal fun settingsSearchEntries(
         category = accountCategory,
     )
     addPage(
-        page = SettingsPage.TraktAuthentication,
-        key = "tracking",
-        title = trackingPage,
-        description = stringResource(Res.string.compose_settings_root_tracking_description),
-        category = accountCategory,
-    )
-    addPage(
-        page = SettingsPage.Appearance,
-        key = "appearance",
-        title = appearancePage,
-        description = stringResource(Res.string.settings_appearance_description),
-    )
-    addPage(
         page = SettingsPage.Layout,
         key = "layout",
         title = layoutPage,
@@ -243,20 +218,6 @@ internal fun settingsSearchEntries(
         category = advancedCategory,
     )
     addPage(
-        page = SettingsPage.ContentDiscovery,
-        key = "content-discovery",
-        title = contentDiscoveryPage,
-        description = stringResource(Res.string.compose_settings_root_content_discovery_description),
-    )
-    addRow(
-        page = SettingsPage.ContentDiscovery,
-        key = "recent-searches",
-        title = stringResource(Res.string.settings_content_discovery_recent_searches),
-        description = stringResource(Res.string.settings_content_discovery_recent_searches_description),
-        pageLabel = contentDiscoveryPage,
-        section = stringResource(Res.string.settings_content_discovery_section_search),
-    )
-    addPage(
         page = SettingsPage.Playback,
         key = "playback",
         title = playbackPage,
@@ -269,26 +230,11 @@ internal fun settingsSearchEntries(
         description = stringResource(Res.string.compose_settings_root_streams_description),
     )
     addPage(
-        page = SettingsPage.Integrations,
-        key = "integrations",
-        title = integrationsPage,
-        description = stringResource(Res.string.compose_settings_root_integrations_description),
-    )
-    addPage(
         page = SettingsPage.Notifications,
         key = "notifications",
         title = notificationsPage,
         description = stringResource(Res.string.compose_settings_root_notifications_description),
     )
-    if (supportersContributorsPageEnabled) {
-        addPage(
-            page = SettingsPage.SupportersContributors,
-            key = "supporters",
-            title = supportersPage,
-            description = stringResource(Res.string.about_supporters_contributors_subtitle),
-            category = aboutCategory,
-        )
-    }
     addPage(
         page = SettingsPage.LicensesAttributions,
         key = "licenses-attributions",
@@ -335,7 +281,7 @@ internal fun settingsSearchEntries(
             key = "check-updates",
             title = stringResource(Res.string.compose_settings_root_check_updates_title),
             description = stringResource(Res.string.compose_settings_root_check_updates_description),
-            page = if (supportersContributorsPageEnabled) supportersPage else licensesPage,
+            page = licensesPage,
             section = stringResource(Res.string.compose_settings_root_about_section),
             category = aboutCategory,
             target = SettingsSearchTarget.CheckForUpdates,
@@ -370,21 +316,6 @@ internal fun settingsSearchEntries(
         )
     }
 
-    addRow(
-        page = SettingsPage.Appearance,
-        key = "theme",
-        title = stringResource(Res.string.settings_appearance_section_theme),
-        pageLabel = appearancePage,
-        section = stringResource(Res.string.settings_appearance_section_theme),
-    )
-    addRow(
-        page = SettingsPage.Appearance,
-        key = "amoled",
-        title = stringResource(Res.string.settings_appearance_amoled_black),
-        description = stringResource(Res.string.settings_appearance_amoled_description),
-        pageLabel = appearancePage,
-        section = stringResource(Res.string.settings_appearance_section_display),
-    )
     if (liquidGlassNativeTabBarSupported) {
         addRow(
             page = SettingsPage.Layout,
@@ -395,13 +326,6 @@ internal fun settingsSearchEntries(
             section = stringResource(Res.string.settings_appearance_nav_bar_style),
         )
     }
-    addRow(
-        page = SettingsPage.Appearance,
-        key = "app-icon",
-        title = stringResource(Res.string.settings_appearance_app_icon),
-        pageLabel = appearancePage,
-        section = stringResource(Res.string.settings_appearance_section_display),
-    )
     if (!isIos) {
         addRow(
             page = SettingsPage.Layout,
@@ -411,13 +335,6 @@ internal fun settingsSearchEntries(
             section = stringResource(Res.string.settings_appearance_nav_bar_style),
         )
     }
-    addRow(
-        page = SettingsPage.Appearance,
-        key = "app-language",
-        title = stringResource(Res.string.settings_appearance_app_language),
-        pageLabel = appearancePage,
-        section = stringResource(Res.string.settings_appearance_section_display),
-    )
     addRow(
         page = SettingsPage.Advanced,
         key = "remember-last-profile",
@@ -461,32 +378,6 @@ internal fun settingsSearchEntries(
     )
 
     addPage(
-        page = SettingsPage.Addons,
-        key = "addons",
-        title = addonsPage,
-        description = stringResource(
-            if (personalMediaAddonCopyEnabled) {
-                Res.string.settings_content_discovery_addons_description_appstore
-            } else {
-                Res.string.settings_content_discovery_addons_description
-            },
-        ),
-    )
-    addPage(
-        page = SettingsPage.MediaServers,
-        key = "media-servers",
-        title = stringResource(Res.string.compose_settings_page_media_servers),
-        description = stringResource(Res.string.settings_content_discovery_media_servers_description),
-    )
-    if (pluginsEnabled) {
-        addPage(
-            page = SettingsPage.Plugins,
-            key = "plugins",
-            title = pluginsPage,
-            description = stringResource(Res.string.settings_content_discovery_plugins_description),
-        )
-    }
-    addPage(
         page = SettingsPage.Homescreen,
         key = "home-layout",
         title = homeLayoutPage,
@@ -514,7 +405,6 @@ internal fun settingsSearchEntries(
     val playbackStreamAutoPlay = stringResource(Res.string.settings_playback_section_stream_auto_play)
     val playbackDecoder = stringResource(Res.string.settings_playback_section_decoder)
     val playbackSubtitleRendering = stringResource(Res.string.settings_playback_section_subtitle_rendering)
-    val playbackSkipSegments = stringResource(Res.string.settings_playback_section_skip_segments)
     val playbackNextEpisode = stringResource(Res.string.settings_playback_section_next_episode)
     addRow(
         page = SettingsPage.Streams,
@@ -682,19 +572,6 @@ internal fun settingsSearchEntries(
     addPlaybackRows(
         addRow = ::addRow,
         pageLabel = playbackPage,
-        section = playbackSkipSegments,
-        page = SettingsPage.PlaybackSkipSegments,
-        rows = listOf(
-            PlaybackSearchRow("skip-intro", stringResource(Res.string.settings_playback_skip_intro_outro_recap), stringResource(Res.string.settings_playback_skip_intro_outro_recap_description)),
-            PlaybackSearchRow("anime-skip", stringResource(Res.string.settings_playback_anime_skip), stringResource(Res.string.settings_playback_anime_skip_description)),
-            PlaybackSearchRow("anime-skip-client", stringResource(Res.string.settings_playback_anime_skip_client_id), stringResource(Res.string.settings_playback_anime_skip_client_id_description)),
-            PlaybackSearchRow("intro-submit", stringResource(Res.string.settings_playback_intro_submit_enabled), stringResource(Res.string.settings_playback_intro_submit_enabled_description)),
-            PlaybackSearchRow("introdb-key", stringResource(Res.string.settings_playback_introdb_api_key), stringResource(Res.string.settings_playback_introdb_api_key_description)),
-        ),
-    )
-    addPlaybackRows(
-        addRow = ::addRow,
-        pageLabel = playbackPage,
         section = playbackNextEpisode,
         page = SettingsPage.PlaybackUpNext,
         rows = listOf(
@@ -856,67 +733,6 @@ internal fun settingsSearchEntries(
         )
     }
 
-    addPage(
-        page = SettingsPage.TmdbEnrichment,
-        key = "tmdb",
-        title = tmdbPage,
-        description = stringResource(Res.string.settings_integrations_tmdb_description),
-    )
-    addPage(
-        page = SettingsPage.MdbListRatings,
-        key = "mdblist",
-        title = mdbListPage,
-        description = stringResource(Res.string.settings_integrations_mdblist_description),
-    )
-    val tmdbModulesSection = stringResource(Res.string.settings_tmdb_section_modules)
-    listOf(
-        PlaybackSearchRow("tmdb-enable", stringResource(Res.string.settings_tmdb_enable_enrichment), stringResource(Res.string.settings_tmdb_enable_enrichment_description), stringResource(Res.string.settings_tmdb_section_title)),
-        PlaybackSearchRow("tmdb-api-key", stringResource(Res.string.settings_tmdb_personal_api_key), stringResource(Res.string.settings_tmdb_api_key_override_description), stringResource(Res.string.settings_tmdb_section_title)),
-        PlaybackSearchRow("tmdb-language", stringResource(Res.string.settings_tmdb_preferred_language), stringResource(Res.string.settings_tmdb_preferred_language_description), stringResource(Res.string.settings_tmdb_section_localization)),
-        PlaybackSearchRow("tmdb-trailers", stringResource(Res.string.settings_tmdb_module_trailers), stringResource(Res.string.settings_tmdb_module_trailers_description), tmdbModulesSection),
-        PlaybackSearchRow("tmdb-artwork", stringResource(Res.string.settings_tmdb_module_artwork), stringResource(Res.string.settings_tmdb_module_artwork_description), tmdbModulesSection),
-        PlaybackSearchRow("tmdb-basic-info", stringResource(Res.string.settings_tmdb_module_basic_info), stringResource(Res.string.settings_tmdb_module_basic_info_description), tmdbModulesSection),
-        PlaybackSearchRow("tmdb-details", stringResource(Res.string.settings_tmdb_module_details), stringResource(Res.string.settings_tmdb_module_details_description), tmdbModulesSection),
-        PlaybackSearchRow("tmdb-credits", stringResource(Res.string.settings_tmdb_module_credits), stringResource(Res.string.settings_tmdb_module_credits_description), tmdbModulesSection),
-        PlaybackSearchRow("tmdb-companies", stringResource(Res.string.settings_tmdb_module_production_companies), stringResource(Res.string.settings_tmdb_module_production_companies_description), tmdbModulesSection),
-        PlaybackSearchRow("tmdb-networks", stringResource(Res.string.settings_tmdb_module_networks), stringResource(Res.string.settings_tmdb_module_networks_description), tmdbModulesSection),
-        PlaybackSearchRow("tmdb-episodes", stringResource(Res.string.settings_tmdb_module_episodes), stringResource(Res.string.settings_tmdb_module_episodes_description), tmdbModulesSection),
-        PlaybackSearchRow("tmdb-season-posters", stringResource(Res.string.settings_tmdb_module_season_posters), stringResource(Res.string.settings_tmdb_module_season_posters_description), tmdbModulesSection),
-        PlaybackSearchRow("tmdb-more-like-this", stringResource(Res.string.settings_tmdb_module_more_like_this), stringResource(Res.string.settings_tmdb_module_more_like_this_description), tmdbModulesSection),
-        PlaybackSearchRow("tmdb-collections", stringResource(Res.string.settings_tmdb_module_collections), stringResource(Res.string.settings_tmdb_module_collections_description), tmdbModulesSection),
-    ).forEach { row ->
-        addRow(
-            page = SettingsPage.TmdbEnrichment,
-            key = row.key,
-            title = row.title,
-            description = row.description,
-            pageLabel = tmdbPage,
-            section = row.sectionOverride ?: tmdbModulesSection,
-        )
-    }
-
-    listOf(
-        PlaybackSearchRow("mdb-enable", stringResource(Res.string.settings_mdb_enable_ratings), stringResource(Res.string.settings_mdb_enable_ratings_description), stringResource(Res.string.settings_mdb_section_title)),
-        PlaybackSearchRow("mdb-show-on-hero", stringResource(Res.string.settings_mdb_show_on_hero), stringResource(Res.string.settings_mdb_show_on_hero_description), stringResource(Res.string.settings_mdb_section_title)),
-        PlaybackSearchRow("mdb-api-key", stringResource(Res.string.settings_mdb_api_key_title), stringResource(Res.string.settings_mdb_api_key_description), stringResource(Res.string.settings_mdb_section_api_key)),
-        PlaybackSearchRow("mdb-imdb", stringResource(Res.string.source_imdb), "", stringResource(Res.string.settings_mdb_section_rating_providers)),
-        PlaybackSearchRow("mdb-tmdb", stringResource(Res.string.source_tmdb), "", stringResource(Res.string.settings_mdb_section_rating_providers)),
-        PlaybackSearchRow("mdb-tomatoes", stringResource(Res.string.source_rotten_tomatoes), "", stringResource(Res.string.settings_mdb_section_rating_providers)),
-        PlaybackSearchRow("mdb-metacritic", stringResource(Res.string.source_metacritic), "", stringResource(Res.string.settings_mdb_section_rating_providers)),
-        PlaybackSearchRow("mdb-trakt", stringResource(Res.string.source_trakt), "", stringResource(Res.string.settings_mdb_section_rating_providers)),
-        PlaybackSearchRow("mdb-letterboxd", stringResource(Res.string.source_letterboxd), "", stringResource(Res.string.settings_mdb_section_rating_providers)),
-        PlaybackSearchRow("mdb-audience", stringResource(Res.string.source_audience_score), "", stringResource(Res.string.settings_mdb_section_rating_providers)),
-    ).forEach { row ->
-        addRow(
-            page = SettingsPage.MdbListRatings,
-            key = row.key,
-            title = row.title,
-            description = row.description,
-            pageLabel = mdbListPage,
-            section = row.sectionOverride ?: stringResource(Res.string.settings_mdb_section_title),
-        )
-    }
-
     val notificationsAlerts = stringResource(Res.string.settings_notifications_section_alerts)
     addRow(
         page = SettingsPage.Notifications,
@@ -933,51 +749,6 @@ internal fun settingsSearchEntries(
         pageLabel = notificationsPage,
         section = stringResource(Res.string.settings_notifications_section_test),
     )
-
-    addRow(
-        page = SettingsPage.TraktAuthentication,
-        key = "trakt-authentication",
-        title = stringResource(Res.string.trakt_library_source_trakt),
-        description = stringResource(Res.string.settings_trakt_intro_description),
-        pageLabel = trackingPage,
-        section = stringResource(Res.string.settings_tracking_services),
-        category = accountCategory,
-    )
-    addRow(
-        page = SettingsPage.TraktAuthentication,
-        key = "simkl-authentication",
-        title = stringResource(Res.string.tracking_source_simkl),
-        description = stringResource(Res.string.settings_simkl_sign_in_description),
-        pageLabel = trackingPage,
-        section = stringResource(Res.string.settings_tracking_services),
-        category = accountCategory,
-    )
-    addRow(
-        page = SettingsPage.TraktAuthentication,
-        key = "mdblist-authentication",
-        title = stringResource(Res.string.tracking_source_mdblist),
-        description = stringResource(Res.string.settings_mdblist_sign_in_description),
-        pageLabel = trackingPage,
-        section = stringResource(Res.string.settings_tracking_services),
-        category = accountCategory,
-    )
-    listOf(
-        PlaybackSearchRow("trakt-library-source", stringResource(Res.string.trakt_library_source_title), stringResource(Res.string.trakt_library_source_subtitle)),
-        PlaybackSearchRow("trakt-watch-progress", stringResource(Res.string.trakt_watch_progress_title), stringResource(Res.string.trakt_watch_progress_subtitle)),
-        PlaybackSearchRow("trakt-continue-watching-window", stringResource(Res.string.trakt_continue_watching_window), stringResource(Res.string.trakt_continue_watching_subtitle)),
-        PlaybackSearchRow("trakt-comments", stringResource(Res.string.settings_trakt_comments), stringResource(Res.string.settings_trakt_comments_description)),
-        PlaybackSearchRow("trakt-more-like-this-source", stringResource(Res.string.trakt_more_like_this_source_title), stringResource(Res.string.trakt_more_like_this_source_subtitle)),
-    ).forEach { row ->
-        addRow(
-            page = SettingsPage.TraktAuthentication,
-            key = row.key,
-            title = row.title,
-            description = row.description,
-            pageLabel = trackingPage,
-            section = stringResource(Res.string.settings_tracking_features),
-            category = accountCategory,
-        )
-    }
 
     return entries
 }

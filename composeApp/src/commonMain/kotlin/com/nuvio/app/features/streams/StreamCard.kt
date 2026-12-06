@@ -44,8 +44,6 @@ import coil3.compose.AsyncImage
 import com.nuvio.app.core.ui.SkeletonBlock
 import com.nuvio.app.features.debrid.DebridProviders
 
-internal val LocalStreamHighlight = staticCompositionLocalOf<(StreamItem) -> String?> { { null } }
-
 internal data class SharedStream(
     val label: String,
     val stream: StreamItem,
@@ -68,7 +66,6 @@ internal fun StreamCard(
     currentLabel: String? = null,
     outlined: Boolean = false,
 ) {
-    val partyLabel = if (isCurrent) null else LocalStreamHighlight.current(stream)
     val cardShape = RoundedCornerShape(12.dp)
     val badgeImages = stream.badges.filter { it.imageURL.isNotBlank() }
     val hasBadges = badgeImages.isNotEmpty() || (showFileSizeBadges && stream.behaviorHints.videoSize != null)
@@ -126,17 +123,6 @@ internal fun StreamCard(
                 if (isCurrent && !currentLabel.isNullOrBlank()) {
                     Spacer(modifier = Modifier.width(8.dp))
                     CurrentStreamBadge(label = currentLabel)
-                }
-                if (partyLabel != null) {
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = partyLabel,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
                 }
             }
 

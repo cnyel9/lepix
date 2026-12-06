@@ -5,10 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,7 +32,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.features.streams.StreamAutoPlayMode
-import com.nuvio.app.features.streams.StreamAutoPlaySource
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
@@ -88,141 +85,6 @@ internal fun StreamAutoPlayModeDialog(
                 onClick = onDismiss,
             )
         }
-    }
-}
-
-@Composable
-@OptIn(ExperimentalMaterial3Api::class)
-internal fun StreamAutoPlaySourceDialog(
-    pluginsEnabled: Boolean,
-    selectedSource: StreamAutoPlaySource,
-    onSourceSelected: (StreamAutoPlaySource) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val options = buildList {
-        add(
-            Triple(
-                StreamAutoPlaySource.ALL_SOURCES,
-                if (pluginsEnabled) {
-                    Res.string.settings_playback_source_scope_all_sources
-                } else {
-                    Res.string.settings_playback_source_scope_all_addons
-                },
-                if (pluginsEnabled) {
-                    Res.string.settings_playback_source_scope_all_sources_description
-                } else {
-                    Res.string.settings_playback_source_scope_all_addons_description
-                },
-            ),
-        )
-        add(
-            Triple(
-                StreamAutoPlaySource.INSTALLED_ADDONS_ONLY,
-                Res.string.settings_playback_source_scope_installed_addons_only,
-                Res.string.settings_playback_source_scope_installed_addons_only_description,
-            ),
-        )
-        if (pluginsEnabled) {
-            add(
-                Triple(
-                    StreamAutoPlaySource.ENABLED_PLUGINS_ONLY,
-                    Res.string.settings_playback_source_scope_enabled_plugins_only,
-                    Res.string.settings_playback_source_scope_enabled_plugins_only_description,
-                ),
-            )
-        }
-    }
-
-    DialogSurface(
-        onDismissRequest = onDismiss,
-        title = stringResource(Res.string.settings_playback_source_scope),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            options.forEach { (source, titleRes, descriptionRes) ->
-                val isSelected = source == selectedSource
-                DialogOption(
-                    text = stringResource(titleRes),
-                    description = stringResource(descriptionRes),
-                    selected = isSelected,
-                    onClick = { onSourceSelected(source) },
-                )
-            }
-        }
-
-        DialogButtons {
-            DialogButton(
-                text = stringResource(Res.string.action_done),
-                onClick = onDismiss,
-            )
-        }
-    }
-}
-
-@Composable
-@OptIn(ExperimentalMaterial3Api::class)
-internal fun StreamAutoPlayProviderSelectionDialog(
-    title: String,
-    allLabel: String,
-    items: List<String>,
-    selectedItems: Set<String>,
-    onSelectionSaved: (Set<String>) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var selected by remember(selectedItems, items) {
-        mutableStateOf(selectedItems.intersect(items.toSet()))
-    }
-
-    DialogSurface(
-        onDismissRequest = {
-            onSelectionSaved(selected)
-            onDismiss()
-        },
-        title = title,
-    ) {
-        DialogOption(
-            text = allLabel,
-            selected = selected.isEmpty(),
-            onClick = { selected = emptySet() },
-        )
-
-        if (items.isEmpty()) {
-            Text(
-                text = stringResource(Res.string.settings_playback_no_items_available),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 340.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(
-                    count = items.size,
-                    key = { items[it] },
-                ) { index ->
-                    val item = items[index]
-                    val isSelected = item in selected
-                    DialogOption(
-                        text = item,
-                        selected = isSelected,
-                        onClick = {
-                            selected = if (isSelected) selected - item else selected + item
-                        },
-                    )
-                }
-            }
-        }
-
-        Text(
-            text = stringResource(Res.string.settings_playback_dialog_save_close),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 

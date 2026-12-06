@@ -64,32 +64,16 @@ import com.nuvio.app.features.addons.enabledAddons
 import com.nuvio.app.features.addons.firstEnabledManifestError
 import com.nuvio.app.features.addons.hasPendingEnabledManifests
 import com.nuvio.app.features.addons.isWaitingForFirstEnabledManifest
-import com.nuvio.app.features.debrid.DebridSettings
-import com.nuvio.app.features.debrid.DebridSettingsRepository
 import com.nuvio.app.features.home.HomeCatalogSettingsItem
 import com.nuvio.app.features.home.HomeCatalogSettingsRepository
 import com.nuvio.app.features.home.buildAddonCatalogRefreshSignature
-import com.nuvio.app.features.mdblist.MdbListSettings
-import com.nuvio.app.features.mdblist.MdbListSettingsRepository
-import com.nuvio.app.features.mdblist.MdbListTracker
 import com.nuvio.app.features.notifications.EpisodeReleaseNotificationsRepository
 import com.nuvio.app.features.notifications.EpisodeReleaseNotificationsUiState
 
 import com.nuvio.app.features.profiles.ProfileRepository
-import com.nuvio.app.features.simkl.SimklAuthRepository
-import com.nuvio.app.features.simkl.SimklAuthUiState
-import com.nuvio.app.features.trakt.TraktAuthUiState
-import com.nuvio.app.features.trakt.TraktAuthRepository
-import com.nuvio.app.features.trakt.TraktCommentsSettings
-import com.nuvio.app.features.tracking.TrackingSettingsRepository
-import com.nuvio.app.features.tracking.TrackingSettingsUiState
-import com.nuvio.app.features.tmdb.TmdbSettings
-import com.nuvio.app.features.tmdb.TmdbSettingsRepository
 import com.nuvio.app.features.watchprogress.ContinueWatchingPreferencesRepository
 import com.nuvio.app.features.watchprogress.ContinueWatchingPreferencesUiState
 import com.nuvio.app.navigation.LocalUseNativeNavigation
-import com.nuvio.app.features.party.PartyRepository
-import com.nuvio.app.features.p2p.P2pSettingsRepository
 import com.nuvio.app.isIos
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.compose_settings_page_root
@@ -104,16 +88,8 @@ private val SettingsSearchRevealThreshold = 28.dp
 private const val SettingsSearchRevealAnimationMillis = 240L
 private const val SettingsSearchRevealHapticDelayMillis = 90L
 
-@Composable
-private fun watchPartyRow(onClick: () -> Unit): (() -> Unit)? {
-    val available by PartyRepository.available.collectAsStateWithLifecycle()
-    return onClick.takeIf { available }
-}
-
 private fun SettingsPage.isEnabledByPolicy(): Boolean =
     when (this) {
-        SettingsPage.SupportersContributors -> AppFeaturePolicy.supportersContributorsPageEnabled
-        SettingsPage.PlaybackP2p -> P2pSettingsRepository.isVisible
         SettingsPage.PlaybackBuffer -> !isIos
         else -> true
     }
@@ -143,15 +119,11 @@ fun SettingsScreen(
     onHomescreenClick: () -> Unit = {},
     onMetaScreenClick: () -> Unit = {},
     onContinueWatchingClick: () -> Unit = {},
-    onAddonsClick: () -> Unit = {},
-    onPluginsClick: () -> Unit = {},
     onAccountClick: () -> Unit = {},
-    onSupportersContributorsClick: () -> Unit = {},
     onLicensesAttributionsClick: () -> Unit = {},
     onCheckForUpdatesClick: (() -> Unit)? = null,
     onTestUpdateBannerClick: (() -> Unit)? = null,
     onCollectionsClick: () -> Unit = {},
-    onWatchPartyClick: () -> Unit = {},
 ) {
     BoxWithConstraints(
         modifier = modifier.fillMaxSize(),
@@ -177,38 +149,6 @@ fun SettingsScreen(
         val onAppIconSelected: (AppIconOption) -> Unit = { icon ->
             appIconScope.launch { AppIconRepository.select(icon) }
         }
-        val tmdbSettings by remember {
-            TmdbSettingsRepository.ensureLoaded()
-            TmdbSettingsRepository.uiState
-        }.collectAsStateWithLifecycle()
-        val mdbListSettings by remember {
-            MdbListSettingsRepository.ensureLoaded()
-            MdbListSettingsRepository.uiState
-        }.collectAsStateWithLifecycle()
-        val debridSettings by remember {
-            DebridSettingsRepository.ensureLoaded()
-            DebridSettingsRepository.uiState
-        }.collectAsStateWithLifecycle()
-        val traktAuthUiState by remember {
-            TraktAuthRepository.ensureLoaded()
-            TraktAuthRepository.uiState
-        }.collectAsStateWithLifecycle()
-        val simklAuthUiState by remember {
-            SimklAuthRepository.ensureLoaded()
-            SimklAuthRepository.uiState
-        }.collectAsStateWithLifecycle()
-        val traktCommentsEnabled by remember {
-            TraktCommentsSettings.ensureLoaded()
-            TraktCommentsSettings.enabled
-        }.collectAsStateWithLifecycle()
-        val mdbListConnected by remember {
-            MdbListTracker.ensureLoaded()
-            MdbListTracker.isAuthenticated
-        }.collectAsStateWithLifecycle()
-        val trackingSettingsUiState by remember {
-            TrackingSettingsRepository.ensureLoaded()
-            TrackingSettingsRepository.uiState
-        }.collectAsStateWithLifecycle()
         val addonsUiState by remember {
             AddonRepository.initialize()
             AddonRepository.uiState
@@ -316,25 +256,10 @@ fun SettingsScreen(
         } else {
             onContinueWatchingClick
         }
-        val openAddons = if (onNavigatePage != null) {
-            { openPage(SettingsPage.Addons) }
-        } else {
-            onAddonsClick
-        }
-        val openPlugins = if (onNavigatePage != null) {
-            { openPage(SettingsPage.Plugins) }
-        } else {
-            onPluginsClick
-        }
         val openAccount = if (onNavigatePage != null) {
             { openPage(SettingsPage.Account) }
         } else {
             onAccountClick
-        }
-        val openSupportersContributors = if (onNavigatePage != null) {
-            { openPage(SettingsPage.SupportersContributors) }
-        } else {
-            onSupportersContributorsClick
         }
         val openLicensesAttributions = if (onNavigatePage != null) {
             { openPage(SettingsPage.LicensesAttributions) }
@@ -398,14 +323,6 @@ fun SettingsScreen(
                         selectedAppLanguage = selectedAppLanguage,
                         onAppLanguageSelected = ThemeSettingsRepository::setAppLanguage,
                         episodeReleaseNotificationsUiState = episodeReleaseNotificationsUiState,
-                        tmdbSettings = tmdbSettings,
-                        mdbListSettings = mdbListSettings,
-                        debridSettings = debridSettings,
-                        traktAuthUiState = traktAuthUiState,
-                        simklAuthUiState = simklAuthUiState,
-                        traktCommentsEnabled = traktCommentsEnabled,
-                        mdbListConnected = mdbListConnected,
-                        trackingSettingsUiState = trackingSettingsUiState,
                         homescreenHeroEnabled = homescreenSettingsUiState.heroEnabled,
                         homescreenShowCatalogType = homescreenSettingsUiState.showCatalogType,
                         homescreenHideUnreleasedContent = homescreenSettingsUiState.hideUnreleasedContent,
@@ -416,12 +333,10 @@ fun SettingsScreen(
                         continueWatchingPreferencesUiState = continueWatchingPreferencesUiState,
                         posterCardStyleUiState = posterCardStyleUiState,
                         onSwitchProfile = onSwitchProfile,
-                        onSupportersContributorsClick = openSupportersContributors,
                         onLicensesAttributionsClick = openLicensesAttributions,
                         onCheckForUpdatesClick = onCheckForUpdatesClick,
                         onTestUpdateBannerClick = onTestUpdateBannerClick,
                         onCollectionsClick = onCollectionsClick,
-                        onWatchPartyClick = onWatchPartyClick,
                     )
                 } else {
                     MobileSettingsScreen(
@@ -442,14 +357,6 @@ fun SettingsScreen(
                         selectedAppLanguage = selectedAppLanguage,
                         onAppLanguageSelected = ThemeSettingsRepository::setAppLanguage,
                         episodeReleaseNotificationsUiState = episodeReleaseNotificationsUiState,
-                        tmdbSettings = tmdbSettings,
-                        mdbListSettings = mdbListSettings,
-                        debridSettings = debridSettings,
-                        traktAuthUiState = traktAuthUiState,
-                        simklAuthUiState = simklAuthUiState,
-                        traktCommentsEnabled = traktCommentsEnabled,
-                        mdbListConnected = mdbListConnected,
-                        trackingSettingsUiState = trackingSettingsUiState,
                         homescreenHeroEnabled = homescreenSettingsUiState.heroEnabled,
                         homescreenShowCatalogType = homescreenSettingsUiState.showCatalogType,
                         homescreenHideUnreleasedContent = homescreenSettingsUiState.hideUnreleasedContent,
@@ -463,15 +370,11 @@ fun SettingsScreen(
                         onHomescreenClick = openHomescreen,
                         onMetaScreenClick = openMetaScreen,
                         onContinueWatchingClick = openContinueWatching,
-                        onAddonsClick = openAddons,
-                        onPluginsClick = openPlugins,
                         onAccountClick = openAccount,
-                        onSupportersContributorsClick = openSupportersContributors,
                         onLicensesAttributionsClick = openLicensesAttributions,
                         onCheckForUpdatesClick = onCheckForUpdatesClick,
                         onTestUpdateBannerClick = onTestUpdateBannerClick,
                         onCollectionsClick = onCollectionsClick,
-                        onWatchPartyClick = onWatchPartyClick,
                     )
                 }
             }
@@ -498,14 +401,6 @@ private fun MobileSettingsScreen(
     selectedAppLanguage: AppLanguage,
     onAppLanguageSelected: (AppLanguage) -> Unit,
     episodeReleaseNotificationsUiState: EpisodeReleaseNotificationsUiState,
-    tmdbSettings: TmdbSettings,
-    mdbListSettings: MdbListSettings,
-    debridSettings: DebridSettings,
-    traktAuthUiState: TraktAuthUiState,
-    simklAuthUiState: SimklAuthUiState,
-    traktCommentsEnabled: Boolean,
-    mdbListConnected: Boolean,
-    trackingSettingsUiState: TrackingSettingsUiState,
     homescreenHeroEnabled: Boolean,
     homescreenShowCatalogType: Boolean,
     homescreenHideUnreleasedContent: Boolean,
@@ -519,15 +414,11 @@ private fun MobileSettingsScreen(
     onHomescreenClick: () -> Unit = {},
     onMetaScreenClick: () -> Unit = {},
     onContinueWatchingClick: () -> Unit = {},
-    onAddonsClick: () -> Unit = {},
-    onPluginsClick: () -> Unit = {},
     onAccountClick: () -> Unit = {},
-    onSupportersContributorsClick: () -> Unit = {},
     onLicensesAttributionsClick: () -> Unit = {},
     onCheckForUpdatesClick: (() -> Unit)? = null,
     onTestUpdateBannerClick: (() -> Unit)? = null,
     onCollectionsClick: () -> Unit = {},
-    onWatchPartyClick: () -> Unit = {},
 ) {
     val saveableStateHolder = rememberSaveableStateHolder()
     saveableStateHolder.SaveableStateProvider(page.name) {
@@ -557,19 +448,8 @@ private fun MobileSettingsScreen(
             when (target) {
                 is SettingsSearchTarget.Page -> when (target.page) {
                     SettingsPage.Account -> onAccountClick()
-                    SettingsPage.SupportersContributors -> {
-                        if (AppFeaturePolicy.supportersContributorsPageEnabled) {
-                            onSupportersContributorsClick()
-                        }
-                    }
                     SettingsPage.LicensesAttributions -> onLicensesAttributionsClick()
                     SettingsPage.ContinueWatching -> onContinueWatchingClick()
-                    SettingsPage.Addons -> onAddonsClick()
-                    SettingsPage.Plugins -> {
-                        if (AppFeaturePolicy.pluginsEnabled) {
-                            onPluginsClick()
-                        }
-                    }
                     SettingsPage.Homescreen -> onHomescreenClick()
                     SettingsPage.MetaScreen -> onMetaScreenClick()
                     else -> onPageChange(target.page)
@@ -593,7 +473,6 @@ private fun MobileSettingsScreen(
             }
         }
 
-        val watchPartyRowClick = watchPartyRow(onWatchPartyClick)
         NuvioScreen(
             modifier = Modifier.nestedScroll(rootSearchRevealConnection),
             listState = listState,
@@ -618,9 +497,7 @@ private fun MobileSettingsScreen(
                             settingsSearchEntries(
                                 isTablet = false,
                                 pluginsEnabled = AppFeaturePolicy.pluginsEnabled,
-                                supportersContributorsPageEnabled = AppFeaturePolicy.supportersContributorsPageEnabled,
                                 accountDeletionEnabled = AppFeaturePolicy.accountDeletionEnabled,
-                                personalMediaAddonCopyEnabled = AppFeaturePolicy.personalMediaAddonCopyEnabled,
                                 liquidGlassNativeTabBarSupported = liquidGlassNativeTabBarSupported,
                                 switchProfileAvailable = onSwitchProfile != null,
                                 checkForUpdatesAvailable = onCheckForUpdatesClick != null,
@@ -637,18 +514,12 @@ private fun MobileSettingsScreen(
                             isTablet = false,
                             onPageClick = { openSearchTarget(SettingsSearchTarget.Page(it)) },
                             onSwitchProfileClick = onSwitchProfile,
-                            onWatchPartyClick = watchPartyRowClick,
                         )
                     }
                 }
                 SettingsPage.Account -> accountSettingsContent(
                     isTablet = false,
                 )
-                SettingsPage.SupportersContributors -> {
-                    if (AppFeaturePolicy.supportersContributorsPageEnabled) {
-                        supportersContributorsContent(isTablet = false)
-                    }
-                }
                 SettingsPage.LicensesAttributions -> licensesAttributionsContent(
                     isTablet = false,
                 )
@@ -656,31 +527,17 @@ private fun MobileSettingsScreen(
                 SettingsPage.PlaybackPlayer,
                 SettingsPage.PlaybackStreamSelection,
                 SettingsPage.PlaybackUpNext,
-                SettingsPage.PlaybackSkipSegments,
                 SettingsPage.PlaybackInterface,
                 SettingsPage.PlaybackAudio,
                 SettingsPage.PlaybackSubtitles,
                 SettingsPage.PlaybackVideo,
-                SettingsPage.PlaybackBuffer,
-                SettingsPage.PlaybackP2p -> playbackSettingsContent(
+                SettingsPage.PlaybackBuffer -> playbackSettingsContent(
                     isTablet = false,
                     page = page,
                     onPageChange = onPageChange,
                 )
                 SettingsPage.Streams -> streamsSettingsContent(
                     isTablet = false,
-                )
-                SettingsPage.Appearance -> appearanceSettingsContent(
-                    isTablet = false,
-                    selectedTheme = selectedTheme,
-                    onThemeSelected = onThemeSelected,
-                    amoledEnabled = amoledEnabled,
-                    onAmoledToggle = onAmoledToggle,
-                    appIconState = appIconState,
-                    onAppIconSelected = onAppIconSelected,
-                    onAppIconFailureDismissed = onAppIconFailureDismissed,
-                    selectedAppLanguage = selectedAppLanguage,
-                    onAppLanguageSelected = onAppLanguageSelected,
                 )
                 SettingsPage.Layout -> layoutSettingsContent(
                     isTablet = false,
@@ -694,11 +551,6 @@ private fun MobileSettingsScreen(
                 )
                 SettingsPage.About -> aboutSettingsContent(
                     isTablet = false,
-                    onSupportersContributorsClick = onSupportersContributorsClick,
-                    onLicensesAttributionsClick = onLicensesAttributionsClick,
-                    onCheckForUpdatesClick = onCheckForUpdatesClick,
-                    onTestUpdateBannerClick = onTestUpdateBannerClick,
-                    showSupportersContributorsPage = AppFeaturePolicy.supportersContributorsPageEnabled,
                 )
                 SettingsPage.Advanced -> advancedSettingsContent(
                     isTablet = false,
@@ -728,23 +580,6 @@ private fun MobileSettingsScreen(
                     isTablet = false,
                     uiState = posterCardStyleUiState,
                 )
-                SettingsPage.ContentDiscovery -> contentDiscoveryContent(
-                    isTablet = false,
-                    showPluginsEntry = AppFeaturePolicy.pluginsEnabled,
-                    onAddonsClick = onAddonsClick,
-                    onPluginsClick = onPluginsClick,
-                    onMediaServersClick = { onPageChange(SettingsPage.MediaServers) },
-                )
-                SettingsPage.Addons -> addonsSettingsContent()
-                SettingsPage.MediaServers -> mediaServersSettingsContent(
-                    isTablet = false,
-                    onServerClick = { onPageChange(SettingsPage.MediaServer) },
-                )
-                SettingsPage.MediaServer -> mediaServerSettingsContent(
-                    isTablet = false,
-                    onBack = onNavigateBack,
-                )
-                SettingsPage.Plugins -> if (AppFeaturePolicy.pluginsEnabled) pluginsSettingsContent() else addonsSettingsContent()
                 SettingsPage.Homescreen -> homescreenSettingsContent(
                     isTablet = false,
                     heroEnabled = homescreenHeroEnabled,
@@ -757,33 +592,6 @@ private fun MobileSettingsScreen(
                 SettingsPage.MetaScreen -> metaScreenSettingsContent(
                     isTablet = false,
                     uiState = metaScreenSettingsUiState,
-                )
-                SettingsPage.Integrations -> integrationsContent(
-                    isTablet = false,
-                    onTmdbClick = { onPageChange(SettingsPage.TmdbEnrichment) },
-                    onMdbListClick = { onPageChange(SettingsPage.MdbListRatings) },
-                    onDebridClick = { onPageChange(SettingsPage.Debrid) },
-                )
-                SettingsPage.TmdbEnrichment -> tmdbSettingsContent(
-                    isTablet = false,
-                    settings = tmdbSettings,
-                )
-                SettingsPage.MdbListRatings -> mdbListSettingsContent(
-                    isTablet = false,
-                    settings = mdbListSettings,
-                )
-                SettingsPage.Debrid -> debridSettingsContent(
-                    isTablet = false,
-                    settings = debridSettings,
-                )
-                SettingsPage.TraktAuthentication -> trackingSettingsContent(
-                    isTablet = false,
-                    traktUiState = traktAuthUiState,
-                    simklUiState = simklAuthUiState,
-                    settingsUiState = trackingSettingsUiState,
-                    commentsEnabled = traktCommentsEnabled,
-                    mdbListConnected = mdbListConnected,
-                    onCommentsEnabledChange = TraktCommentsSettings::setEnabled,
                 )
             }
         }
@@ -851,14 +659,6 @@ private fun TabletSettingsScreen(
     selectedAppLanguage: AppLanguage,
     onAppLanguageSelected: (AppLanguage) -> Unit,
     episodeReleaseNotificationsUiState: EpisodeReleaseNotificationsUiState,
-    tmdbSettings: TmdbSettings,
-    mdbListSettings: MdbListSettings,
-    debridSettings: DebridSettings,
-    traktAuthUiState: TraktAuthUiState,
-    simklAuthUiState: SimklAuthUiState,
-    traktCommentsEnabled: Boolean,
-    mdbListConnected: Boolean,
-    trackingSettingsUiState: TrackingSettingsUiState,
     homescreenHeroEnabled: Boolean,
     homescreenShowCatalogType: Boolean,
     homescreenHideUnreleasedContent: Boolean,
@@ -869,12 +669,10 @@ private fun TabletSettingsScreen(
     continueWatchingPreferencesUiState: ContinueWatchingPreferencesUiState,
     posterCardStyleUiState: PosterCardStyleUiState,
     onSwitchProfile: (() -> Unit)? = null,
-    onSupportersContributorsClick: () -> Unit = {},
     onLicensesAttributionsClick: () -> Unit = {},
     onCheckForUpdatesClick: (() -> Unit)? = null,
     onTestUpdateBannerClick: (() -> Unit)? = null,
     onCollectionsClick: () -> Unit = {},
-    onWatchPartyClick: () -> Unit = {},
 ) {
     var selectedCategory by rememberSaveable { mutableStateOf(SettingsCategory.Look.name) }
     val activeCategory = settingsCategoryForName(selectedCategory)
@@ -983,7 +781,6 @@ private fun TabletSettingsScreen(
                     listState.animateScrollToItem(0)
                 }
             }
-            val watchPartyRowClick = watchPartyRow(onWatchPartyClick)
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -1023,9 +820,7 @@ private fun TabletSettingsScreen(
                                 settingsSearchEntries(
                                     isTablet = true,
                                     pluginsEnabled = AppFeaturePolicy.pluginsEnabled,
-                                    supportersContributorsPageEnabled = AppFeaturePolicy.supportersContributorsPageEnabled,
                                     accountDeletionEnabled = AppFeaturePolicy.accountDeletionEnabled,
-                                    personalMediaAddonCopyEnabled = AppFeaturePolicy.personalMediaAddonCopyEnabled,
                                     liquidGlassNativeTabBarSupported = liquidGlassNativeTabBarSupported,
                                     switchProfileAvailable = onSwitchProfile != null,
                                     checkForUpdatesAvailable = onCheckForUpdatesClick != null,
@@ -1042,7 +837,6 @@ private fun TabletSettingsScreen(
                                 isTablet = true,
                                 onPageClick = ::openInlinePage,
                                 onSwitchProfileClick = onSwitchProfile,
-                                onWatchPartyClick = watchPartyRowClick,
                                 category = activeCategory,
                             )
                         }
@@ -1050,11 +844,6 @@ private fun TabletSettingsScreen(
                     SettingsPage.Account -> accountSettingsContent(
                         isTablet = true,
                     )
-                    SettingsPage.SupportersContributors -> {
-                        if (AppFeaturePolicy.supportersContributorsPageEnabled) {
-                            supportersContributorsContent(isTablet = true)
-                        }
-                    }
                     SettingsPage.LicensesAttributions -> licensesAttributionsContent(
                         isTablet = true,
                     )
@@ -1062,31 +851,17 @@ private fun TabletSettingsScreen(
                     SettingsPage.PlaybackPlayer,
                     SettingsPage.PlaybackStreamSelection,
                     SettingsPage.PlaybackUpNext,
-                    SettingsPage.PlaybackSkipSegments,
                     SettingsPage.PlaybackInterface,
                     SettingsPage.PlaybackAudio,
                     SettingsPage.PlaybackSubtitles,
                     SettingsPage.PlaybackVideo,
-                    SettingsPage.PlaybackBuffer,
-                    SettingsPage.PlaybackP2p -> playbackSettingsContent(
+                    SettingsPage.PlaybackBuffer -> playbackSettingsContent(
                         isTablet = true,
                         page = page,
                         onPageChange = ::openInlinePage,
                     )
                     SettingsPage.Streams -> streamsSettingsContent(
                         isTablet = true,
-                    )
-                    SettingsPage.Appearance -> appearanceSettingsContent(
-                        isTablet = true,
-                        selectedTheme = selectedTheme,
-                        onThemeSelected = onThemeSelected,
-                        amoledEnabled = amoledEnabled,
-                        onAmoledToggle = onAmoledToggle,
-                        appIconState = appIconState,
-                        onAppIconSelected = onAppIconSelected,
-                        onAppIconFailureDismissed = onAppIconFailureDismissed,
-                        selectedAppLanguage = selectedAppLanguage,
-                        onAppLanguageSelected = onAppLanguageSelected,
                     )
                     SettingsPage.Layout -> layoutSettingsContent(
                         isTablet = true,
@@ -1100,11 +875,6 @@ private fun TabletSettingsScreen(
                     )
                     SettingsPage.About -> aboutSettingsContent(
                         isTablet = true,
-                        onSupportersContributorsClick = { openInlinePage(SettingsPage.SupportersContributors) },
-                        onLicensesAttributionsClick = { openInlinePage(SettingsPage.LicensesAttributions) },
-                        onCheckForUpdatesClick = onCheckForUpdatesClick,
-                        onTestUpdateBannerClick = onTestUpdateBannerClick,
-                        showSupportersContributorsPage = AppFeaturePolicy.supportersContributorsPageEnabled,
                     )
                     SettingsPage.Advanced -> advancedSettingsContent(
                         isTablet = true,
@@ -1134,23 +904,6 @@ private fun TabletSettingsScreen(
                         isTablet = true,
                         uiState = posterCardStyleUiState,
                     )
-                    SettingsPage.ContentDiscovery -> contentDiscoveryContent(
-                        isTablet = true,
-                        showPluginsEntry = AppFeaturePolicy.pluginsEnabled,
-                        onAddonsClick = { openInlinePage(SettingsPage.Addons) },
-                        onPluginsClick = { openInlinePage(SettingsPage.Plugins) },
-                        onMediaServersClick = { openInlinePage(SettingsPage.MediaServers) },
-                    )
-                    SettingsPage.Addons -> addonsSettingsContent()
-                    SettingsPage.MediaServers -> mediaServersSettingsContent(
-                        isTablet = true,
-                        onServerClick = { openInlinePage(SettingsPage.MediaServer) },
-                    )
-                    SettingsPage.MediaServer -> mediaServerSettingsContent(
-                        isTablet = true,
-                        onBack = onNavigateBack,
-                    )
-                    SettingsPage.Plugins -> if (AppFeaturePolicy.pluginsEnabled) pluginsSettingsContent() else addonsSettingsContent()
                     SettingsPage.Homescreen -> homescreenSettingsContent(
                         isTablet = true,
                         heroEnabled = homescreenHeroEnabled,
@@ -1163,33 +916,6 @@ private fun TabletSettingsScreen(
                     SettingsPage.MetaScreen -> metaScreenSettingsContent(
                         isTablet = true,
                         uiState = metaScreenSettingsUiState,
-                    )
-                    SettingsPage.Integrations -> integrationsContent(
-                        isTablet = true,
-                        onTmdbClick = { onPageChange(SettingsPage.TmdbEnrichment) },
-                        onMdbListClick = { onPageChange(SettingsPage.MdbListRatings) },
-                        onDebridClick = { onPageChange(SettingsPage.Debrid) },
-                    )
-                    SettingsPage.TmdbEnrichment -> tmdbSettingsContent(
-                        isTablet = true,
-                        settings = tmdbSettings,
-                    )
-                    SettingsPage.MdbListRatings -> mdbListSettingsContent(
-                        isTablet = true,
-                        settings = mdbListSettings,
-                    )
-                    SettingsPage.Debrid -> debridSettingsContent(
-                        isTablet = true,
-                        settings = debridSettings,
-                    )
-                    SettingsPage.TraktAuthentication -> trackingSettingsContent(
-                        isTablet = true,
-                        traktUiState = traktAuthUiState,
-                        simklUiState = simklAuthUiState,
-                        settingsUiState = trackingSettingsUiState,
-                        commentsEnabled = traktCommentsEnabled,
-                        mdbListConnected = mdbListConnected,
-                        onCommentsEnabledChange = TraktCommentsSettings::setEnabled,
                     )
                 }
             }

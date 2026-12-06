@@ -3,7 +3,6 @@ package com.nuvio.app.features.settings
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.runtime.Composable
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
@@ -13,10 +12,10 @@ internal fun LazyListScope.settingsRootContent(
     isTablet: Boolean,
     onPageClick: (SettingsPage) -> Unit,
     onSwitchProfileClick: (() -> Unit)? = null,
-    onWatchPartyClick: (() -> Unit)? = null,
     category: SettingsCategory? = null,
 ) {
-    SettingsCategory.entries.filter { category == null || it == category }.forEach { group ->
+    SettingsCategory.entries.filter { it != SettingsCategory.Services }
+        .filter { category == null || it == category }.forEach { group ->
         item(key = group.name) {
             SettingsGroup(isTablet = isTablet) {
                 when (group) {
@@ -37,25 +36,8 @@ internal fun LazyListScope.settingsRootContent(
                                 onClick = onSwitchProfileClick,
                             )
                         }
-                        if (onWatchPartyClick != null) {
-                            SettingsGroupDivider(isTablet = isTablet)
-                            SettingsNavigationRow(
-                                title = stringResource(Res.string.party_title),
-                                description = stringResource(Res.string.party_settings_description),
-                                icon = Icons.Rounded.Groups,
-                                isTablet = isTablet,
-                                onClick = onWatchPartyClick,
-                            )
-                        }
                     }
                     SettingsCategory.Look -> {
-                        SettingsPageRow(
-                            page = SettingsPage.Appearance,
-                            description = Res.string.settings_appearance_description,
-                            isTablet = isTablet,
-                            onPageClick = onPageClick,
-                        )
-                        SettingsGroupDivider(isTablet = isTablet)
                         SettingsPageRow(
                             page = SettingsPage.Layout,
                             description = Res.string.compose_settings_root_layout_description,
@@ -65,30 +47,8 @@ internal fun LazyListScope.settingsRootContent(
                     }
                     SettingsCategory.Watch -> {
                         SettingsPageRow(
-                            page = SettingsPage.ContentDiscovery,
-                            description = Res.string.compose_settings_root_content_discovery_description,
-                            isTablet = isTablet,
-                            onPageClick = onPageClick,
-                        )
-                        SettingsGroupDivider(isTablet = isTablet)
-                        SettingsPageRow(
                             page = SettingsPage.Playback,
                             description = Res.string.settings_playback_subtitle,
-                            isTablet = isTablet,
-                            onPageClick = onPageClick,
-                        )
-                    }
-                    SettingsCategory.Services -> {
-                        SettingsPageRow(
-                            page = SettingsPage.Integrations,
-                            description = Res.string.compose_settings_root_integrations_description,
-                            isTablet = isTablet,
-                            onPageClick = onPageClick,
-                        )
-                        SettingsGroupDivider(isTablet = isTablet)
-                        SettingsPageRow(
-                            page = SettingsPage.TraktAuthentication,
-                            description = Res.string.compose_settings_root_tracking_description,
                             isTablet = isTablet,
                             onPageClick = onPageClick,
                         )

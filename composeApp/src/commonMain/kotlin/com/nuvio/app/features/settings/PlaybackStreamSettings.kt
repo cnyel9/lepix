@@ -1,7 +1,6 @@
 package com.nuvio.app.features.settings
 
 import com.nuvio.app.core.ui.Slider
-import com.nuvio.app.core.build.AppFeaturePolicy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,11 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.items
-import com.nuvio.app.core.ui.DialogButton
-import com.nuvio.app.core.ui.DialogButtons
-import com.nuvio.app.core.ui.DialogOption
-import com.nuvio.app.core.ui.DialogSurface
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,19 +22,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.nuvio.app.features.addons.AddonRepository
-import com.nuvio.app.features.addons.enabledAddons
 import com.nuvio.app.isIos
 import com.nuvio.app.features.player.PlayerSettingsRepository
 import com.nuvio.app.features.player.SOURCE_FALLBACK_MAX_SOURCES_RANGE
 import com.nuvio.app.features.player.SOURCE_STARTUP_TIMEOUT_SECONDS_RANGE
 import com.nuvio.app.features.player.SOURCE_STARTUP_TIMEOUT_SECONDS_STEP
 import com.nuvio.app.features.player.STREAM_AUTO_PLAY_TIMEOUT_VALUES
-import com.nuvio.app.features.plugins.PluginsUiState
-import com.nuvio.app.features.plugins.PluginRepository
 import com.nuvio.app.features.streams.StreamAutoPlayMode
-import com.nuvio.app.features.streams.StreamAutoPlaySource
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -51,46 +39,10 @@ internal fun PlaybackStreamSettings(
     isTablet: Boolean,
     settings: PlayerSettingsUiState,
 ) {
-    var showReuseCacheDurationDialog by remember { mutableStateOf(false) }
     var showAutoPlayModeDialog by remember { mutableStateOf(false) }
-    var showAutoPlaySourceDialog by remember { mutableStateOf(false) }
-    var showAutoPlayAddonSelectionDialog by remember { mutableStateOf(false) }
-    var showAutoPlayPluginSelectionDialog by remember { mutableStateOf(false) }
     var showAutoPlayRegexDialog by remember { mutableStateOf(false) }
-    val pluginsEnabled = AppFeaturePolicy.pluginsEnabled
-    val addonUiState by AddonRepository.uiState.collectAsStateWithLifecycle()
-    val pluginUiState = if (pluginsEnabled) {
-        val state by PluginRepository.uiState.collectAsStateWithLifecycle()
-        state
-    } else {
-        PluginsUiState(pluginsEnabled = false)
-    }
     val hapticFeedback = LocalHapticFeedback.current
     Column(verticalArrangement = Arrangement.spacedBy(if (isTablet) 18.dp else 12.dp)) {
-        SettingsSection(
-            title = stringResource(Res.string.settings_playback_section_stream_selection),
-            isTablet = isTablet,
-        ) {
-            SettingsGroup(isTablet = isTablet) {
-                SettingsSwitchRow(
-                    title = stringResource(Res.string.settings_playback_reuse_last_link),
-                    description = stringResource(Res.string.settings_playback_reuse_last_link_description),
-                    checked = settings.streamReuseLastLinkEnabled,
-                    isTablet = isTablet,
-                    onCheckedChange = PlayerSettingsRepository::setStreamReuseLastLinkEnabled,
-                )
-                if (settings.streamReuseLastLinkEnabled) {
-                    SettingsGroupDivider(isTablet = isTablet)
-                    SettingsNavigationRow(
-                        title = stringResource(Res.string.settings_playback_last_link_cache_duration),
-                        description = formatReuseCacheDuration(settings.streamReuseLastLinkCacheHours),
-                        isTablet = isTablet,
-                        onClick = { showReuseCacheDurationDialog = true },
-                    )
-                }
-            }
-        }
-
         SettingsSection(
             title = stringResource(Res.string.settings_playback_section_stream_auto_play),
             isTablet = isTablet,
@@ -212,60 +164,8 @@ internal fun PlaybackStreamSettings(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                SettingsGroupDivider(isTablet = isTablet)
-                SettingsNavigationRow(
-                    title = stringResource(Res.string.settings_playback_source_scope),
-                    description = stringResource(settings.streamAutoPlaySource.labelRes(pluginsEnabled)),
-                    isTablet = isTablet,
-                    onClick = { showAutoPlaySourceDialog = true },
-                )
-                if (settings.streamAutoPlaySource != StreamAutoPlaySource.ENABLED_PLUGINS_ONLY) {
-                    SettingsGroupDivider(isTablet = isTablet)
-                    val addonSubtitle = if (settings.streamAutoPlaySelectedAddons.isEmpty()) {
-                        stringResource(Res.string.settings_playback_all_addons)
-                    } else {
-                        stringResource(
-                            Res.string.settings_playback_selected_count,
-                            settings.streamAutoPlaySelectedAddons.size,
-                        )
-                    }
-                    SettingsNavigationRow(
-                        title = stringResource(Res.string.settings_playback_allowed_addons),
-                        description = addonSubtitle,
-                        isTablet = isTablet,
-                        onClick = { showAutoPlayAddonSelectionDialog = true },
-                    )
-                }
-                if (pluginsEnabled && settings.streamAutoPlaySource != StreamAutoPlaySource.INSTALLED_ADDONS_ONLY) {
-                    SettingsGroupDivider(isTablet = isTablet)
-                    val pluginSubtitle = if (settings.streamAutoPlaySelectedPlugins.isEmpty()) {
-                        stringResource(Res.string.settings_playback_all_plugins)
-                    } else {
-                        stringResource(
-                            Res.string.settings_playback_selected_count,
-                            settings.streamAutoPlaySelectedPlugins.size,
-                        )
-                    }
-                    SettingsNavigationRow(
-                        title = stringResource(Res.string.settings_playback_allowed_plugins),
-                        description = pluginSubtitle,
-                        isTablet = isTablet,
-                        onClick = { showAutoPlayPluginSelectionDialog = true },
-                    )
-                }
             }
         }
-    }
-
-    if (showReuseCacheDurationDialog) {
-        ReuseCacheDurationDialog(
-            selectedHours = settings.streamReuseLastLinkCacheHours,
-            onDurationSelected = { hours ->
-                PlayerSettingsRepository.setStreamReuseLastLinkCacheHours(hours)
-                showReuseCacheDurationDialog = false
-            },
-            onDismiss = { showReuseCacheDurationDialog = false },
-        )
     }
 
     if (showAutoPlayModeDialog) {
@@ -279,58 +179,6 @@ internal fun PlaybackStreamSettings(
         )
     }
 
-    if (showAutoPlaySourceDialog) {
-        StreamAutoPlaySourceDialog(
-            pluginsEnabled = pluginsEnabled,
-            selectedSource = settings.streamAutoPlaySource,
-            onSourceSelected = {
-                PlayerSettingsRepository.setStreamAutoPlaySource(it)
-                showAutoPlaySourceDialog = false
-            },
-            onDismiss = { showAutoPlaySourceDialog = false },
-        )
-    }
-
-    if (showAutoPlayAddonSelectionDialog) {
-        val addonNames = addonUiState.addons
-            .enabledAddons()
-            .mapNotNull { it.manifest }
-            .filter { manifest -> manifest.resources.any { resource -> resource.name == "stream" } }
-            .map { it.name }
-            .distinct()
-            .sorted()
-        StreamAutoPlayProviderSelectionDialog(
-            title = stringResource(Res.string.settings_playback_allowed_addons),
-            allLabel = stringResource(Res.string.settings_playback_all_addons),
-            items = addonNames,
-            selectedItems = settings.streamAutoPlaySelectedAddons,
-            onSelectionSaved = {
-                PlayerSettingsRepository.setStreamAutoPlaySelectedAddons(it)
-                showAutoPlayAddonSelectionDialog = false
-            },
-            onDismiss = { showAutoPlayAddonSelectionDialog = false },
-        )
-    }
-
-    if (pluginsEnabled && showAutoPlayPluginSelectionDialog) {
-        val pluginNames = pluginUiState.scrapers
-            .filter { it.enabled }
-            .map { it.name }
-            .distinct()
-            .sorted()
-        StreamAutoPlayProviderSelectionDialog(
-            title = stringResource(Res.string.settings_playback_allowed_plugins),
-            allLabel = stringResource(Res.string.settings_playback_all_plugins),
-            items = pluginNames,
-            selectedItems = settings.streamAutoPlaySelectedPlugins,
-            onSelectionSaved = {
-                PlayerSettingsRepository.setStreamAutoPlaySelectedPlugins(it)
-                showAutoPlayPluginSelectionDialog = false
-            },
-            onDismiss = { showAutoPlayPluginSelectionDialog = false },
-        )
-    }
-
     if (showAutoPlayRegexDialog) {
         StreamAutoPlayRegexDialog(
             initialRegex = settings.streamAutoPlayRegex,
@@ -341,62 +189,6 @@ internal fun PlaybackStreamSettings(
             onDismiss = { showAutoPlayRegexDialog = false },
         )
     }
-}
-
-@Composable
-private fun formatReuseCacheDuration(hours: Int): String = when {
-    hours < 24 && hours == 1 -> stringResource(Res.string.settings_playback_duration_hour_one, hours)
-    hours < 24 -> stringResource(Res.string.settings_playback_duration_hours, hours)
-    hours % 24 == 0 -> {
-        val days = hours / 24
-        if (days == 1) stringResource(Res.string.settings_playback_duration_day_one, days)
-        else stringResource(Res.string.settings_playback_duration_days, days)
-    }
-    else -> stringResource(Res.string.settings_playback_duration_hours, hours)
-}
-
-@Composable
-@OptIn(ExperimentalMaterial3Api::class)
-private fun ReuseCacheDurationDialog(
-    selectedHours: Int,
-    onDurationSelected: (Int) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val options = listOf(1, 2, 3, 6, 12, 24, 48, 72, 168)
-
-    DialogSurface(
-        onDismissRequest = onDismiss,
-        title = stringResource(Res.string.settings_playback_last_link_cache_duration),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            options.forEach { hours ->
-                val isSelected = hours == selectedHours
-                DialogOption(
-                    text = formatReuseCacheDuration(hours),
-                    selected = isSelected,
-                    onClick = { onDurationSelected(hours) },
-                )
-            }
-        }
-
-        DialogButtons {
-            DialogButton(
-                text = stringResource(Res.string.action_done),
-                onClick = onDismiss,
-            )
-        }
-    }
-}
-
-internal fun StreamAutoPlaySource.labelRes(pluginsEnabled: Boolean): StringResource = when (this) {
-    StreamAutoPlaySource.ALL_SOURCES ->
-        if (pluginsEnabled) Res.string.settings_playback_source_scope_all_sources
-        else Res.string.settings_playback_source_scope_all_addons
-    StreamAutoPlaySource.INSTALLED_ADDONS_ONLY -> Res.string.settings_playback_source_scope_installed_addons_only
-    StreamAutoPlaySource.ENABLED_PLUGINS_ONLY -> Res.string.settings_playback_source_scope_enabled_plugins_only
 }
 
 internal val StreamAutoPlayMode.labelRes: StringResource

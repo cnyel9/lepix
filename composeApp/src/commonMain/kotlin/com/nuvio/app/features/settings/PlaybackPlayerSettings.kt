@@ -76,14 +76,6 @@ internal fun PlaybackPlayerSettings(
                         isTablet = isTablet,
                         onCheckedChange = PlayerSettingsRepository::setExternalPlayerForwardSubtitles,
                     )
-                    SettingsGroupDivider(isTablet = isTablet)
-                    SettingsSwitchRow(
-                        title = stringResource(Res.string.settings_playback_external_player_send_skip_segments),
-                        description = stringResource(Res.string.settings_playback_external_player_send_skip_segments_description),
-                        checked = settings.externalPlayerSendSkipSegments,
-                        isTablet = isTablet,
-                        onCheckedChange = PlayerSettingsRepository::setExternalPlayerSendSkipSegments,
-                    )
                 }
             }
         }

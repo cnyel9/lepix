@@ -112,8 +112,6 @@ internal fun FoldControls(
     onInteraction: () -> Unit,
     onBack: () -> Unit,
     onLockToggle: () -> Unit,
-    onPartyClick: (() -> Unit)?,
-    partyActive: Boolean,
     onNextEpisodeClick: (() -> Unit)?,
     onTogglePlayback: () -> Unit,
     onSeekBack: () -> Unit,
@@ -219,14 +217,6 @@ internal fun FoldControls(
                 description = stringResource(Res.string.compose_player_lock_controls),
                 onClick = onLockToggle,
             )
-            if (onPartyClick != null) {
-                IconTile(
-                    icon = Icons.Rounded.Groups,
-                    description = stringResource(Res.string.party_title),
-                    onClick = interact(onPartyClick),
-                    tint = if (partyActive) MaterialTheme.colorScheme.primary else Color.White,
-                )
-            }
         }
 
         Row(

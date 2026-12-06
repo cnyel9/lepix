@@ -10,11 +10,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.features.player.PlaybackBufferSettings as BufferLimits
 import com.nuvio.app.features.player.playbackHeapBufferMaxMb
-import com.nuvio.app.features.player.VodCacheSizeMode
-import com.nuvio.app.features.player.VodCacheSizing
 import com.nuvio.app.features.player.exoNativeMemoryInfo
 import com.nuvio.app.features.player.isExoNativeMemorySupported
-import com.nuvio.app.features.player.playbackCacheUsableSpaceBytes
 import com.nuvio.app.features.player.AndroidPlaybackEngine
 import com.nuvio.app.features.player.PlayerSettingsRepository
 import nuvio.composeapp.generated.resources.*
@@ -197,71 +194,7 @@ internal fun PlaybackBufferSettings(
                         )
                     }
                 }
-                SettingsGroupDivider(isTablet = isTablet)
-                SettingsSwitchRow(
-                    title = stringResource(Res.string.settings_playback_vod_cache),
-                    description = stringResource(Res.string.settings_playback_vod_cache_description),
-                    checked = settings.vodCacheEnabled,
-                    enabled = exoOptionsEnabled,
-                    isTablet = isTablet,
-                    onCheckedChange = PlayerSettingsRepository::setVodCacheEnabled,
-                )
-                if (settings.vodCacheEnabled) {
-                    SettingsGroupDivider(isTablet = isTablet)
-                    SettingsSwitchRow(
-                        title = stringResource(Res.string.settings_playback_vod_cache_auto_size),
-                        description = stringResource(Res.string.settings_playback_vod_cache_auto_size_description),
-                        checked = settings.vodCacheSizeMode == VodCacheSizeMode.AUTO,
-                        enabled = exoOptionsEnabled,
-                        isTablet = isTablet,
-                        onCheckedChange = { enabled ->
-                            PlayerSettingsRepository.setVodCacheSizeMode(
-                                if (enabled) VodCacheSizeMode.AUTO else VodCacheSizeMode.MANUAL,
-                            )
-                        },
-                    )
-                    if (settings.vodCacheSizeMode == VodCacheSizeMode.MANUAL) {
-                        val freeBytes = playbackCacheUsableSpaceBytes()
-                        val maxMb = VodCacheSizing.resolveManualMaxMb(freeBytes)
-                        val sizeMb = settings.vodCacheSizeMb.coerceIn(
-                            VodCacheSizing.MIN_SIZE_MB,
-                            maxMb,
-                        )
-                        if (maxMb > VodCacheSizing.MIN_SIZE_MB) {
-                            SettingsSliderRow(
-                                title = stringResource(Res.string.settings_playback_vod_cache_size),
-                                value = sizeMb,
-                                valueText = { megabytes ->
-                                    stringResource(Res.string.settings_playback_vod_cache_size_value, megabytes)
-                                },
-                                valueRange = VodCacheSizing.MIN_SIZE_MB..maxMb,
-                                step = vodCacheSliderStep(VodCacheSizing.MIN_SIZE_MB, maxMb),
-                                isTablet = isTablet,
-                                enabled = exoOptionsEnabled,
-                                onValueChange = PlayerSettingsRepository::setVodCacheSizeMb,
-                            )
-                        }
-                    }
-                    Text(
-                        text = stringResource(Res.string.settings_playback_vod_cache_warning),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.tertiary,
-                        modifier = Modifier.padding(horizontal = if (isTablet) 20.dp else 16.dp, vertical = 8.dp),
-                    )
-                }
             }
         }
-    }
-}
-
-private fun vodCacheSliderStep(minMb: Int, maxMb: Int): Int {
-    val span = (maxMb - minMb).coerceAtLeast(1)
-    val rough = span / 40
-    return when {
-        rough <= 50 -> 50
-        rough <= 100 -> 100
-        rough <= 250 -> 250
-        rough <= 500 -> 500
-        else -> 1024
     }
 }

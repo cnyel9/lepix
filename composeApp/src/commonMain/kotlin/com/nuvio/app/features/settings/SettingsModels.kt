@@ -7,14 +7,8 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Dns
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Extension
-import androidx.compose.material.icons.filled.FastForward
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Link
@@ -26,7 +20,6 @@ import androidx.compose.material.icons.filled.QueuePlayNext
 import androidx.compose.material.icons.filled.RoundedCorner
 import androidx.compose.material.icons.filled.SmartDisplay
 import androidx.compose.material.icons.filled.Subtitles
-import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.VideoSettings
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -71,11 +64,6 @@ internal enum class SettingsPage(
         category = SettingsCategory.You,
         parentPage = Root,
     ),
-    SupportersContributors(
-        titleRes = Res.string.compose_settings_page_supporters_contributors,
-        category = SettingsCategory.System,
-        parentPage = About,
-    ),
     LicensesAttributions(
         titleRes = Res.string.compose_settings_page_licenses_attributions,
         category = SettingsCategory.System,
@@ -98,11 +86,6 @@ internal enum class SettingsPage(
     ),
     PlaybackUpNext(
         titleRes = Res.string.settings_playback_page_up_next,
-        category = SettingsCategory.Watch,
-        parentPage = Playback,
-    ),
-    PlaybackSkipSegments(
-        titleRes = Res.string.settings_playback_page_skip,
         category = SettingsCategory.Watch,
         parentPage = Playback,
     ),
@@ -130,16 +113,6 @@ internal enum class SettingsPage(
         titleRes = Res.string.settings_playback_page_buffer,
         category = SettingsCategory.Watch,
         parentPage = Playback,
-    ),
-    PlaybackP2p(
-        titleRes = Res.string.settings_playback_page_p2p,
-        category = SettingsCategory.Watch,
-        parentPage = Playback,
-    ),
-    Appearance(
-        titleRes = Res.string.settings_appearance_title,
-        category = SettingsCategory.Look,
-        parentPage = Root,
     ),
     Streams(
         titleRes = Res.string.compose_settings_page_streams,
@@ -171,31 +144,6 @@ internal enum class SettingsPage(
         category = SettingsCategory.Look,
         parentPage = Layout,
     ),
-    ContentDiscovery(
-        titleRes = Res.string.compose_settings_page_content_discovery,
-        category = SettingsCategory.Watch,
-        parentPage = Root,
-    ),
-    Addons(
-        titleRes = Res.string.compose_settings_page_addons,
-        category = SettingsCategory.Watch,
-        parentPage = ContentDiscovery,
-    ),
-    Plugins(
-        titleRes = Res.string.compose_settings_page_plugins,
-        category = SettingsCategory.Watch,
-        parentPage = ContentDiscovery,
-    ),
-    MediaServers(
-        titleRes = Res.string.compose_settings_page_media_servers,
-        category = SettingsCategory.Watch,
-        parentPage = ContentDiscovery,
-    ),
-    MediaServer(
-        titleRes = Res.string.compose_settings_page_media_server,
-        category = SettingsCategory.Watch,
-        parentPage = MediaServers,
-    ),
     Homescreen(
         titleRes = Res.string.compose_settings_page_homescreen,
         category = SettingsCategory.Look,
@@ -205,31 +153,6 @@ internal enum class SettingsPage(
         titleRes = Res.string.compose_settings_page_meta_screen,
         category = SettingsCategory.Look,
         parentPage = Layout,
-    ),
-    Integrations(
-        titleRes = Res.string.compose_settings_page_integrations,
-        category = SettingsCategory.Services,
-        parentPage = Root,
-    ),
-    TmdbEnrichment(
-        titleRes = Res.string.compose_settings_page_tmdb_enrichment,
-        category = SettingsCategory.Services,
-        parentPage = Integrations,
-    ),
-    MdbListRatings(
-        titleRes = Res.string.compose_settings_page_mdblist_ratings,
-        category = SettingsCategory.Services,
-        parentPage = Integrations,
-    ),
-    Debrid(
-        titleRes = Res.string.compose_settings_page_debrid,
-        category = SettingsCategory.Services,
-        parentPage = Integrations,
-    ),
-    TraktAuthentication(
-        titleRes = Res.string.compose_settings_page_tracking,
-        category = SettingsCategory.Services,
-        parentPage = Root,
     ),
 }
 
@@ -249,10 +172,8 @@ internal val SettingsPage.icon: ImageVector
     get() = when (this) {
         SettingsPage.Root -> Icons.Rounded.Settings
         SettingsPage.Account -> Icons.Default.Person
-        SettingsPage.SupportersContributors -> Icons.Default.Favorite
         SettingsPage.LicensesAttributions -> Icons.Default.Info
         SettingsPage.Playback -> Icons.Rounded.PlayArrow
-        SettingsPage.Appearance -> Icons.Default.Palette
         SettingsPage.Layout -> Icons.Default.GridView
         SettingsPage.About -> Icons.Default.Info
         SettingsPage.Streams -> Icons.AutoMirrored.Filled.ViewList
@@ -261,26 +182,14 @@ internal val SettingsPage.icon: ImageVector
         SettingsPage.Notifications -> Icons.Rounded.Notifications
         SettingsPage.ContinueWatching -> Icons.Default.History
         SettingsPage.PosterCustomization -> Icons.Default.RoundedCorner
-        SettingsPage.ContentDiscovery -> Icons.Default.Explore
-        SettingsPage.Addons -> Icons.Default.Extension
-        SettingsPage.Plugins -> Icons.Default.Power
-        SettingsPage.MediaServers -> Icons.Default.Dns
-        SettingsPage.MediaServer -> Icons.Default.Dns
         SettingsPage.Homescreen -> Icons.Default.Dashboard
         SettingsPage.MetaScreen -> Icons.Default.Description
-        SettingsPage.Integrations -> Icons.Default.Link
-        SettingsPage.TmdbEnrichment -> Icons.Default.Link
-        SettingsPage.MdbListRatings -> Icons.Default.Link
-        SettingsPage.Debrid -> Icons.Default.Link
-        SettingsPage.TraktAuthentication -> Icons.Default.Sync
         SettingsPage.PlaybackPlayer -> Icons.Default.SmartDisplay
         SettingsPage.PlaybackStreamSelection -> Icons.AutoMirrored.Filled.PlaylistPlay
         SettingsPage.PlaybackUpNext -> Icons.Default.QueuePlayNext
-        SettingsPage.PlaybackSkipSegments -> Icons.Default.FastForward
         SettingsPage.PlaybackInterface -> Icons.Default.Layers
         SettingsPage.PlaybackAudio -> Icons.AutoMirrored.Filled.VolumeUp
         SettingsPage.PlaybackSubtitles -> Icons.Default.Subtitles
         SettingsPage.PlaybackVideo -> Icons.Default.VideoSettings
         SettingsPage.PlaybackBuffer -> Icons.Default.NetworkCheck
-        SettingsPage.PlaybackP2p -> Icons.Default.Hub
     }
