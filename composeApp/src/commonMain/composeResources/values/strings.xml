@@ -569,6 +569,7 @@
     <string name="settings_idlix_diagnostics_fetch_trending">Fetch getTrending (/search/trending)</string>
     <string name="settings_idlix_diagnostics_fetch_movie_detail">Fetch getMovieDetail (sample)</string>
     <string name="settings_idlix_diagnostics_fetch_series_detail">Fetch getSeriesDetail (sample)</string>
+    <string name="settings_idlix_diagnostics_test_stream">Test Stream Chain (sample movie)</string>
     <string name="settings_idlix_diagnostics_sample_hint">Fetch Homepage or Trending first so a sample title is available for the detail calls.</string>
     <string name="settings_idlix_diagnostics_copy_all">Copy All</string>
     <string name="settings_idlix_diagnostics_copied">Copied to clipboard</string>

@@ -96,7 +96,7 @@ private fun IdlixStream.toStreamItems(): List<StreamItem> {
             request = mapOf(
                 "Origin" to IdlixConfig.origin,
                 "Referer" to "${IdlixConfig.origin}/",
-                "User-Agent" to IdlixConfig.USER_AGENT,
+                "User-Agent" to IdlixUserAgent.build(),
             ),
         ),
     )

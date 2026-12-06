@@ -1263,6 +1263,7 @@
     <string name="settings_idlix_diagnostics_fetch_trending">Ambil getTrending (/search/trending)</string>
     <string name="settings_idlix_diagnostics_fetch_movie_detail">Ambil getMovieDetail (contoh)</string>
     <string name="settings_idlix_diagnostics_fetch_series_detail">Ambil getSeriesDetail (contoh)</string>
+    <string name="settings_idlix_diagnostics_test_stream">Uji Rantai Putar (film contoh)</string>
     <string name="settings_idlix_diagnostics_sample_hint">Ambil Homepage atau Trending dulu supaya ada judul contoh untuk panggilan detail.</string>
     <string name="settings_idlix_diagnostics_copy_all">Salin Semua</string>
     <string name="settings_idlix_diagnostics_copied">Tersalin ke clipboard</string>

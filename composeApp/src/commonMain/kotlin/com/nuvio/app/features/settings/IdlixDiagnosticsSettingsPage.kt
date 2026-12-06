@@ -27,6 +27,8 @@ import androidx.compose.ui.unit.sp
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.features.idlix.IdlixApi
 import com.nuvio.app.features.idlix.IdlixHttpException
+import com.nuvio.app.features.idlix.IdlixPlaybackRegistry
+import com.nuvio.app.features.idlix.IdlixRepository
 import com.nuvio.app.features.idlix.extractIdlixMetaPreviews
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -44,6 +46,7 @@ import nuvio.composeapp.generated.resources.settings_idlix_diagnostics_intro
 import nuvio.composeapp.generated.resources.settings_idlix_diagnostics_loading
 import nuvio.composeapp.generated.resources.settings_idlix_diagnostics_no_sample
 import nuvio.composeapp.generated.resources.settings_idlix_diagnostics_sample_hint
+import nuvio.composeapp.generated.resources.settings_idlix_diagnostics_test_stream
 import nuvio.composeapp.generated.resources.settings_idlix_diagnostics_title
 import org.jetbrains.compose.resources.stringResource
 
@@ -175,6 +178,41 @@ internal fun LazyListScope.idlixDiagnosticsContent(
             }
         }
 
+        // Uji rantai putar film contoh: slug contoh dipetakan ke UUID
+        // konten lewat registry, atau lewat detail film bila registry
+        // belum punya petanya, lalu traceStream menjalankan rantainya.
+        fun testStreamChain() {
+            if (isLoading) return
+            val slug = sampleMovieKey ?: return
+            isLoading = true
+            copied = false
+            statusText = null
+            scope.launch {
+                try {
+                    val contentId = IdlixPlaybackRegistry.contentIdFor(slug)
+                        ?: IdlixRepository.getMovieDetail(slug)?.id
+                        ?: slug
+                    val steps = IdlixRepository.traceStream("movie", contentId, "")
+                    bodyText = (listOf(
+                        "===== Uji Rantai Putar =====\n" +
+                            "movie: $slug -> contentId: $contentId",
+                    ) + steps).joinToString(separator = "\n")
+                    statusText = if (steps.lastOrNull()?.startsWith("GAGAL:") == true) {
+                        "Uji rantai putar GAGAL - ${steps.size} tahap"
+                    } else {
+                        "Uji rantai putar selesai - ${steps.size} tahap"
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Throwable) {
+                    bodyText = ""
+                    statusText = "Uji rantai putar gagal: ${error.message ?: error.toString()}"
+                } finally {
+                    isLoading = false
+                }
+            }
+        }
+
         Column(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -191,6 +229,13 @@ internal fun LazyListScope.idlixDiagnosticsContent(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(stringResource(Res.string.settings_idlix_diagnostics_fetch_all))
+            }
+            Button(
+                onClick = { testStreamChain() },
+                enabled = !isLoading && sampleMovieKey != null,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(Res.string.settings_idlix_diagnostics_test_stream))
             }
             Button(
                 onClick = { fetch("/homepage", updateSampleKeys = true) },

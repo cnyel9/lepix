@@ -293,39 +293,100 @@ object IdlixRepository {
     ): IdlixStream = resolveStream(contentType, contentId, title)
 
     /**
-     * Inti alur gist: play-info, bila kind gate tunggu unlock lalu claim dengan
-     * cookie did, lalu redeem, lalu urai kualitas dari master HLS.
+     * Jejak tahap resolveStream untuk Diagnostik: menjalankan alur stream
+     * penuh sambil mengumpulkan baris tahap dari onStep. Pengecualian tidak
+     * dilempar ulang; baris terakhir menjadi "GAGAL: <pesan ringkas>".
+     */
+    suspend fun traceStream(
+        contentType: String,
+        contentId: String,
+        title: String = "",
+    ): List<String> {
+        val steps = mutableListOf<String>()
+        try {
+            resolveStream(
+                contentType = contentType,
+                contentId = contentId,
+                title = title,
+                onStep = { step -> steps += step },
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            val message = e.message?.lineSequence()?.firstOrNull()?.trim().orEmpty()
+            val summary = if (message.isEmpty()) (e::class.simpleName ?: "Error") else message
+            steps += "GAGAL: ${summary.take(200)}"
+        }
+        return steps
+    }
+
+    /**
+     * Inti alur stream mengikuti model resmi IDLIX 0.1.58: play-info
+     * berdiskriminator kind (gate, pending, pentos), claim atau refresh-claim
+     * bila perlu, redeem tanpa Origin dan Referer, lalu kualitas HLS dibaca
+     * best effort dari manifest master. Payload gaya lama tanpa kind tetap
+     * ditoleransi: gateToken diperlakukan sebagai gate, claim sebagai pentos.
      */
     private suspend fun resolveStream(
         contentType: String,
         contentId: String,
         title: String,
+        onStep: (String) -> Unit = {},
     ): IdlixStream {
-        val playInfoRes = api.request("/watch/play-info/$contentType/$contentId")
-        val playInfo = api.parseJsonObject(playInfoRes.body)
-        val didCookie = playInfoRes.didCookie
+        var playInfoRes = api.request("/watch/play-info/$contentType/$contentId")
+        var playInfo = api.parseJsonObject(playInfoRes.body)
+        var didCookie = playInfoRes.didCookie
 
-        if (playInfo == null || (playInfo.string("gateToken") == null && playInfo.string("claim") == null)) {
+        // kind pending: tunggu lalu minta play-info lagi, maksimal 3 kali
+        // pengulangan; sesudah itu menyerah dengan IdlixException.
+        var pendingRepeats = 0
+        while (playInfo?.string("kind") == "pending") {
+            onStep("play-info $contentType/$contentId -> kind pending")
+            if (pendingRepeats >= 3) {
+                throw IdlixException("Play info still pending for $contentType/$contentId")
+            }
+            pendingRepeats++
+            val pending = playInfo ?: break
+            val waitMs = pending.long("remainingMs")
+                ?: maxOf(
+                    0L,
+                    (pending.long("unlockAt") ?: 0L) - (pending.long("serverNow") ?: GMTDate().timestamp),
+                )
+            val safeWaitMs = maxOf(0L, waitMs)
+            onStep("pending -> tunggu ${safeWaitMs}ms, ulangi play-info ($pendingRepeats/3)")
+            if (safeWaitMs > 0) delay(safeWaitMs)
+            playInfoRes = api.request("/watch/play-info/$contentType/$contentId")
+            playInfo = api.parseJsonObject(playInfoRes.body)
+            if (playInfoRes.didCookie.isNotEmpty()) didCookie = playInfoRes.didCookie
+        }
+
+        if (playInfo == null) {
+            throw IdlixException("Failed to obtain play info for $contentType/$contentId")
+        }
+        val kind = playInfo.string("kind")
+        onStep("play-info $contentType/$contentId -> kind ${kind ?: "tanpa kind"}")
+        if (playInfo.string("gateToken") == null && playInfo.string("claim") == null) {
             throw IdlixException("Failed to obtain play info for $contentType/$contentId")
         }
 
-        val claimData: JsonObject
-        if (playInfo.string("kind") == "gate") {
+        var claimData: JsonObject
+        val isGate = kind == "gate" || (kind != "pentos" && playInfo.string("gateToken") != null)
+        if (isGate) {
             val unlockAt = playInfo.long("unlockAt") ?: 0L
             val serverNow = playInfo.long("serverNow") ?: GMTDate().timestamp
             val waitMs = maxOf(0L, unlockAt - serverNow) + 500L
+            onStep("gate -> tunggu ${waitMs}ms sebelum claim")
             if (waitMs > 0) delay(waitMs)
 
             val claimBody = buildJsonObject {
                 put("gateToken", playInfo.string("gateToken") ?: "")
             }.toString()
+            val claimHeaders = mutableMapOf("Content-Type" to "application/json")
+            if (didCookie.isNotEmpty()) claimHeaders["Cookie"] = didCookie
             val claimRes = api.request(
                 endpoint = "/watch/session/claim",
                 method = HttpMethod.Post,
-                headers = mapOf(
-                    "Content-Type" to "application/json",
-                    "Cookie" to didCookie,
-                ),
+                headers = claimHeaders,
                 body = claimBody,
             )
             val parsedClaim = api.parseJsonObject(claimRes.body)
@@ -333,54 +394,109 @@ object IdlixRepository {
                 throw IdlixException("Playback gate claim failed: ${claimRes.body}")
             }
             claimData = parsedClaim
+            onStep("claim -> ok (claimExpiresAt ${claimData.string("claimExpiresAt") ?: "-"})")
         } else {
+            // kind pentos, atau payload lama yang langsung membawa claim:
+            // data klaim adalah playInfo itu sendiri.
             claimData = playInfo
+            onStep("pentos -> klaim langsung dari play-info")
         }
 
-        val redeemUrl = claimData.string("redeemUrl")
-            ?: throw IdlixException("Failed to redeem stream: missing redeemUrl")
+        // Refresh-claim: klaim yang hampir kedaluwarsa (60 detik atau kurang)
+        // diperbarui lebih dulu bila server memberi renewalToken.
+        val renewalToken = claimData.string("renewalToken")
+        val claimExpiresAt = claimData.long("claimExpiresAt")
+        if (renewalToken != null && claimExpiresAt != null &&
+            claimExpiresAt - GMTDate().timestamp <= 60_000L
+        ) {
+            val refreshBody = buildJsonObject {
+                put("renewalToken", renewalToken)
+            }.toString()
+            val refreshHeaders = mutableMapOf("Content-Type" to "application/json")
+            if (didCookie.isNotEmpty()) refreshHeaders["Cookie"] = didCookie
+            val refreshed = try {
+                val refreshRes = api.request(
+                    endpoint = "/watch/session/refresh-claim",
+                    method = HttpMethod.Post,
+                    headers = refreshHeaders,
+                    body = refreshBody,
+                )
+                api.parseJsonObject(refreshRes.body)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                null
+            }
+            if (refreshed != null && refreshed.string("claim") != null) {
+                val merged = buildJsonObject {
+                    claimData.forEach { (key, value) -> put(key, value) }
+                    listOf("claim", "claimExpiresAt", "renewalToken", "redeemUrl").forEach { key ->
+                        refreshed[key]?.let { value -> put(key, value) }
+                    }
+                }
+                claimData = merged
+                onStep("refresh-claim -> ok")
+            } else {
+                onStep("refresh-claim -> gagal, pakai klaim lama")
+            }
+        }
+
+        val redeemUrl = claimData.string("redeemUrl")?.takeIf { it.isNotBlank() }
+            ?: "/watch/session/redeem"
         val redeemBody = buildJsonObject {
             put("claim", claimData.string("claim") ?: "")
         }.toString()
+        val redeemHeaders = mutableMapOf(
+            "Content-Type" to "application/json",
+            "Cache-Control" to "no-store",
+        )
+        if (didCookie.isNotEmpty()) redeemHeaders["Cookie"] = didCookie
         val streamInfoRes = api.request(
             endpoint = redeemUrl,
             method = HttpMethod.Post,
-            headers = mapOf(
-                "Origin" to IdlixConfig.origin,
-                "Referer" to "${IdlixConfig.origin}/",
-                "Content-Type" to "application/json",
-            ),
+            headers = redeemHeaders,
             body = redeemBody,
         )
         val streamInfo = api.parseJsonObject(streamInfoRes.body)
-        if (streamInfo == null || streamInfo.string("code") != "ok") {
+            ?: throw IdlixException("Failed to redeem stream: ${streamInfoRes.body}")
+        val redeemCode = streamInfo.string("code")
+        if (redeemCode != null && redeemCode != "ok") {
             throw IdlixException("Failed to redeem stream: ${streamInfoRes.body}")
         }
 
         val masterUrl = streamInfo.string("url")
             ?: throw IdlixException("Failed to redeem stream: missing url")
-        val manifestRes = api.request(
-            endpoint = masterUrl,
-            headers = mapOf(
-                "Origin" to IdlixConfig.origin,
-                "Referer" to "${IdlixConfig.origin}/",
-            ),
-        )
-        val qualities = parseHlsQualities(manifestRes.body, masterUrl)
+        val subtitles = (streamInfo["subtitles"] as? JsonArray).orEmpty().mapNotNull { element ->
+            val obj = element as? JsonObject ?: return@mapNotNull null
+            IdlixSubtitle(
+                lang = obj.string("lang"),
+                label = obj.string("label"),
+                url = obj.string("path"),
+            )
+        }
+        val masterHost = masterUrl.substringAfter("://", masterUrl).substringBefore("/").substringBefore(":")
+        if (masterHost == "majorplay.net" || masterHost.endsWith(".majorplay.net")) {
+            onStep("redeem -> url host majorplay.net, subtitle ${subtitles.size}")
+        } else {
+            onStep("redeem -> url di luar pola majorplay (host $masterHost), tetap dipakai")
+        }
 
+        // Kualitas HLS sekarang best effort tanpa Origin dan Referer: gagal
+        // fetch tidak menggagalkan stream, pemain membaca rendisi dari
+        // playlist master sendiri.
+        val qualities = runCatching {
+            val manifestRes = api.request(endpoint = masterUrl)
+            parseHlsQualities(manifestRes.body, masterUrl)
+        }.getOrDefault(emptyList())
+        onStep("manifest -> kualitas ${qualities.size}")
+
+        val resolvedVideoId = streamInfo.string("videoId") ?: claimData.string("videoId")
         return IdlixStream(
-            title = title.ifBlank { claimData.string("title") ?: streamInfo.string("videoId") ?: "" },
-            videoId = streamInfo.string("videoId"),
+            title = title.ifBlank { claimData.string("title") ?: resolvedVideoId ?: "" },
+            videoId = resolvedVideoId,
             masterManifest = masterUrl,
             qualities = qualities,
-            subtitles = (streamInfo["subtitles"] as? JsonArray).orEmpty().mapNotNull { element ->
-                val obj = element as? JsonObject ?: return@mapNotNull null
-                IdlixSubtitle(
-                    lang = obj.string("lang"),
-                    label = obj.string("label"),
-                    url = obj.string("path"),
-                )
-            },
+            subtitles = subtitles,
             expiresAt = streamInfo.string("expiresAt"),
             ttlSeconds = streamInfo.long("ttlSeconds"),
         )

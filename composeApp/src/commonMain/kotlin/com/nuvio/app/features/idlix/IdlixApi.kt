@@ -19,15 +19,19 @@ import kotlinx.serialization.json.JsonObject
 /**
  * Konfigurasi IDLIX. Pada gist, ORIGIN_URL tertanam sebagai konstanta z2;
  * di sini nilainya menjadi config (bawaan z3 sesuai domain IDLIX sekarang)
- * supaya ganti domain cukup mengubah config, bukan kode. BASE_URL dan
- * User-Agent mengikuti gist persis.
+ * supaya ganti domain cukup mengubah config, bukan kode. BASE_URL
+ * mengikuti gist persis; User-Agent dibangun dinamis oleh IdlixUserAgent
+ * meniru pola aplikasi IDLIX resmi.
  */
 object IdlixConfig {
     const val BASE_URL = "https://api.idlixku.com/api"
-    const val USER_AGENT = "IDLIX-Android/0.1.39"
+
+    // Versi aplikasi IDLIX resmi yang ditiru untuk User-Agent.
+    const val APP_VERSION_NAME = "0.1.58"
+    const val APP_VERSION_CODE = 59
     const val DEFAULT_ORIGIN = "https://z3.idlixku.com"
 
-    /** Origin aktif untuk header Origin/Referer redeem dan manifest HLS. */
+    /** Origin aktif untuk header Origin/Referer pada proxyHeaders pemain. */
     var origin: String = DEFAULT_ORIGIN
 }
 
@@ -101,7 +105,7 @@ class IdlixApi(
     ): IdlixRawResponse =
         client.prepareRequest(url) {
             this.method = method
-            header("User-Agent", IdlixConfig.USER_AGENT)
+            header("User-Agent", IdlixUserAgent.build())
             header("Accept", "application/json")
             headers.forEach { (name, value) -> header(name, value) }
             if (body != null) setBody(body)
