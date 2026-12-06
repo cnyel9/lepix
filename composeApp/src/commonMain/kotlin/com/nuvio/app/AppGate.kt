@@ -26,7 +26,6 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.core.auth.AuthRepository
 import com.nuvio.app.core.auth.AuthState
-import com.nuvio.app.core.auth.DeviceSessionRegistration
 import com.nuvio.app.core.network.NetworkCondition
 import com.nuvio.app.core.network.NetworkStatusRepository
 import com.nuvio.app.core.sync.SyncManager
@@ -37,13 +36,10 @@ import com.nuvio.app.core.ui.NuvioLoadingIndicator
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.PlatformBackHandler
 import com.nuvio.app.core.ui.nuvio
-import com.nuvio.app.features.auth.AuthScreen
 import com.nuvio.app.features.membership.MemberAccessRepository
 import com.nuvio.app.features.profiles.AvatarRepository
 import com.nuvio.app.features.profiles.NuvioProfile
-import com.nuvio.app.features.profiles.ProfileEditScreen
 import com.nuvio.app.features.profiles.ProfileRepository
-import com.nuvio.app.features.profiles.ProfileSelectionScreen
 import com.nuvio.app.features.profiles.profileAvatarImageUrl
 import com.nuvio.app.navigation.AppRoute
 
@@ -51,7 +47,6 @@ private enum class AppGateScreen {
     Loading,
     Auth,
     ProfileSelection,
-    ProfileEdit,
     Main,
 }
 
@@ -123,11 +118,6 @@ internal fun AppGate(
         NetworkStatusRepository.uiState
     }.collectAsStateWithLifecycle()
 
-    LaunchedEffect(authState) {
-        if (!ownsAppRuntime) return@LaunchedEffect
-        DeviceSessionRegistration.registerIfAuthenticated(force = true)
-    }
-
     LaunchedEffect(
         profileState.activeProfile?.profileIndex,
         profileState.activeProfile?.name,
@@ -149,7 +139,6 @@ internal fun AppGate(
     }
 
     var gateScreen by rememberSaveable { mutableStateOf(AppGateScreen.Loading.name) }
-    var editingProfile by remember { mutableStateOf<NuvioProfile?>(null) }
     var autoSkipProfileSelection by rememberSaveable { mutableStateOf(false) }
     var profileSelectionLoading by rememberSaveable { mutableStateOf(false) }
     var profileSelectionTransitionActive by rememberSaveable { mutableStateOf(false) }
@@ -198,7 +187,6 @@ internal fun AppGate(
             profileSelectionLoading = false
             profileSelectionTransitionActive = false
             skipProfileSelectionEnterAnimation = true
-            gateScreen = AppGateScreen.ProfileSelection.name
         }
     }
 
@@ -275,8 +263,7 @@ internal fun AppGate(
         profileSelectionLoading = false
         profileSelectionTransitionActive = false
         if (profiles.isEmpty()) {
-            autoSkipProfileSelection = true
-            gateScreen = AppGateScreen.ProfileSelection.name
+            gateScreen = AppGateScreen.Main.name
             return
         }
 
@@ -287,19 +274,12 @@ internal fun AppGate(
             return
         }
 
-        autoSkipProfileSelection = true
-        if (profiles.size == 1) {
-            val onlyProfile = profiles.first()
-            if (onlyProfile.pinEnabled) {
-                gateScreen = AppGateScreen.ProfileSelection.name
-                return
-            }
-            selectProfile(onlyProfile, sync = syncOnEnter)
-            gateScreen = AppGateScreen.Main.name
-            autoSkipProfileSelection = false
-        } else {
-            gateScreen = AppGateScreen.ProfileSelection.name
-        }
+        val target = profiles.firstOrNull {
+            it.profileIndex == ProfileRepository.activeProfileId
+        } ?: profiles.first()
+        selectProfile(target, sync = syncOnEnter)
+        gateScreen = AppGateScreen.Main.name
+        autoSkipProfileSelection = false
     }
 
     LaunchedEffect(authState, networkStatusUiState.condition, profileState.profiles) {
@@ -443,29 +423,20 @@ internal fun AppGate(
                     }
                 }
                 AppGateScreen.Auth.name -> {
-                    AuthScreen(
+                    Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(MaterialTheme.nuvio.colors.background)
-                            .padding(LocalVerticalBarPadding.current),
-                    )
+                            .background(MaterialTheme.nuvio.colors.background),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        NuvioLoadingIndicator()
+                    }
                 }
                 AppGateScreen.ProfileSelection.name -> {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(MaterialTheme.nuvio.colors.background),
-                    )
-                }
-                AppGateScreen.ProfileEdit.name -> {
-                    PlatformBackHandler(enabled = gateScreen == AppGateScreen.ProfileEdit.name) {
-                        gateScreen = AppGateScreen.ProfileSelection.name
-                    }
-                    ProfileEditScreen(
-                        profile = editingProfile,
-                        onBack = { gateScreen = AppGateScreen.ProfileSelection.name },
-                        onSaved = { gateScreen = AppGateScreen.ProfileSelection.name },
-                        modifier = Modifier.fillMaxSize(),
                     )
                 }
                 AppGateScreen.Main.name -> {
@@ -497,7 +468,6 @@ internal fun AppGate(
                                 profileSelectionLoading = false
                                 profileSelectionTransitionActive = false
                                 skipProfileSelectionEnterAnimation = false
-                                gateScreen = AppGateScreen.ProfileSelection.name
                             },
                         )
                     }
@@ -530,54 +500,6 @@ internal fun AppGate(
                 .zIndex(NuvioTokens.Z.dialog),
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                val onBack: (() -> Unit)? = if (!autoSkipProfileSelection) {
-                    {
-                        skipProfileSelectionEnterAnimation = false
-                        gateScreen = AppGateScreen.Main.name
-                    }
-                } else {
-                    null
-                }
-                PlatformBackHandler(
-                    enabled = gateScreen == AppGateScreen.ProfileSelection.name && !profileSelectionLoading,
-                ) {
-                    onBack?.invoke()
-                }
-                ProfileSelectionScreen(
-                    onProfileSelected = { profile ->
-                        if (
-                            !profileSelectionLoading &&
-                            (autoSkipProfileSelection || profile.profileIndex != ProfileRepository.state.value.activeProfile?.profileIndex)
-                        ) {
-                            profileSelectionLoading = true
-                            profileSelectionTransitionActive = true
-                            skipProfileSelectionEnterAnimation = false
-                            selectProfile(
-                                profile = profile,
-                                sync = authState is AuthState.Authenticated,
-                            )
-                            gateScreen = AppGateScreen.Main.name
-                            if (!renderMainContent) {
-                                onActivate?.invoke(AppScreenTab.Home)
-                            }
-                        }
-                    },
-                    onEditProfile = { profile ->
-                        editingProfile = profile
-                        skipProfileSelectionEnterAnimation = false
-                        gateScreen = AppGateScreen.ProfileEdit.name
-                    },
-                    onAddProfile = {
-                        editingProfile = null
-                        skipProfileSelectionEnterAnimation = false
-                        gateScreen = AppGateScreen.ProfileEdit.name
-                    },
-                    interactionEnabled = !profileSelectionLoading,
-                    onBack = onBack,
-                    activeProfileIndex = if (autoSkipProfileSelection) null else profileState.activeProfile?.profileIndex,
-                    contentVisible = !profileSelectionTransitionActive,
-                    modifier = Modifier.fillMaxSize(),
-                )
                 androidx.compose.animation.AnimatedVisibility(
                     visible = profileSelectionTransitionActive,
                     enter = fadeIn(tween(180)),

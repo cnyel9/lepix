@@ -27,7 +27,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.core.auth.AuthRepository
 import com.nuvio.app.core.auth.AuthState
-import com.nuvio.app.core.build.AppFeaturePolicy
 import com.nuvio.app.core.ui.NuvioStatusModal
 import com.nuvio.app.core.ui.NuvioSurfaceCard
 import com.nuvio.app.core.ui.NuvioTokens
@@ -61,12 +60,6 @@ private fun AccountSettingsBody(
     isTablet: Boolean,
 ) {
     val authState by AuthRepository.state.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
-    var showDeleteConfirm by remember { mutableStateOf(false) }
-    var isDeletingAccount by remember { mutableStateOf(false) }
-    var deleteErrorMessage by remember { mutableStateOf<String?>(null) }
-    val deleteAccountFallbackMessage = stringResource(Res.string.auth_account_deletion_failed)
-    val canDeleteAccount = AppFeaturePolicy.accountDeletionEnabled && authState is AuthState.Authenticated
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         NuvioSurfaceCard {
@@ -109,96 +102,8 @@ private fun AccountSettingsBody(
 
         // LePix lokal murni: tidak ada Sign Out, Switch Profile, atau Add Profile.
 
-        if (canDeleteAccount) {
-            DeleteAccountCard(
-                errorMessage = deleteErrorMessage,
-                onDeleteClick = {
-                    deleteErrorMessage = null
-                    showDeleteConfirm = true
-                },
-            )
-        }
     }
 
-    NuvioStatusModal(
-        title = stringResource(Res.string.settings_account_delete_confirm_title),
-        message = stringResource(Res.string.settings_account_delete_confirm_message),
-        isVisible = showDeleteConfirm,
-        isBusy = isDeletingAccount,
-        destructive = true,
-        confirmText = stringResource(Res.string.settings_account_delete_account),
-        dismissText = stringResource(Res.string.action_cancel),
-        onConfirm = {
-            if (isDeletingAccount) return@NuvioStatusModal
-            isDeletingAccount = true
-            scope.launch {
-                val result = AuthRepository.deleteAccount()
-                isDeletingAccount = false
-                showDeleteConfirm = false
-                deleteErrorMessage = if (result.isSuccess) {
-                    null
-                } else {
-                    AuthRepository.error.value
-                        ?: result.exceptionOrNull()?.message
-                        ?: deleteAccountFallbackMessage
-                }
-            }
-        },
-        onDismiss = {
-            if (!isDeletingAccount) {
-                showDeleteConfirm = false
-            }
-        },
-    )
-}
-
-@Composable
-private fun DeleteAccountCard(
-    errorMessage: String?,
-    onDeleteClick: () -> Unit,
-) {
-    val tokens = MaterialTheme.nuvio
-
-    NuvioSurfaceCard {
-        Text(
-            text = stringResource(Res.string.settings_account_delete_account),
-            style = MaterialTheme.typography.titleMedium,
-            color = tokens.colors.textPrimary,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = stringResource(Res.string.settings_account_delete_account_description),
-            style = MaterialTheme.typography.bodyMedium,
-            color = tokens.colors.textMuted,
-        )
-        errorMessage?.let { message ->
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodySmall,
-                color = tokens.colors.danger,
-            )
-        }
-        Spacer(modifier = Modifier.height(14.dp))
-        Button(
-            onClick = onDeleteClick,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(NuvioTokens.Space.s48 + NuvioTokens.Space.s4),
-            shape = tokens.shapes.button,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = tokens.colors.danger,
-                contentColor = tokens.colors.textInverse,
-            ),
-        ) {
-            Text(
-                text = stringResource(Res.string.settings_account_delete_account),
-                style = MaterialTheme.typography.titleMedium,
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
 }
 
 @Composable

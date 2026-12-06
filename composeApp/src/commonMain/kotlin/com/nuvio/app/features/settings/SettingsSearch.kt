@@ -81,7 +81,6 @@ internal fun settingsSearchEntries(
     isTablet: Boolean,
     pluginsEnabled: Boolean,
     supportersContributorsPageEnabled: Boolean,
-    accountDeletionEnabled: Boolean,
     personalMediaAddonCopyEnabled: Boolean,
     liquidGlassNativeTabBarSupported: Boolean,
     switchProfileAvailable: Boolean,
@@ -357,18 +356,6 @@ internal fun settingsSearchEntries(
         section = accountPage,
         category = accountCategory,
     )
-    if (accountDeletionEnabled) {
-        addRow(
-            page = SettingsPage.Account,
-            key = "account-delete",
-            title = stringResource(Res.string.settings_account_delete_account),
-            description = stringResource(Res.string.settings_account_delete_account_description),
-            pageLabel = accountPage,
-            section = accountPage,
-            category = accountCategory,
-        )
-    }
-
     addRow(
         page = SettingsPage.Appearance,
         key = "theme",

@@ -198,28 +198,6 @@ object AuthRepository {
         }
     }
 
-    suspend fun prepareForServerSwitch(): Result<Unit> {
-        _error.value = null
-        val anonymousClear = runCatching { AuthStorage.clearAnonymousUserId() }
-        AuthStorage.saveFlag(KEY_HAD_ACCOUNT_SESSION, false)
-        validatedRemoteUserId = null
-        val sessionClear = runCatching { SupabaseProvider.client.auth.clearSession() }
-        _state.value = AuthState.Unauthenticated
-        val failure = anonymousClear.exceptionOrNull() ?: sessionClear.exceptionOrNull()
-        val cancellation = sessionClear.exceptionOrNull() as? CancellationException
-        if (cancellation != null) throw cancellation
-        return if (failure == null) Result.success(Unit) else Result.failure(failure)
-    }
-
-    fun reinitialize() {
-        sessionStatusJob?.cancel()
-        sessionStatusJob = null
-        initialized = false
-        validatedRemoteUserId = null
-        _state.value = AuthState.Loading
-        initialize()
-    }
-
     suspend fun signOutIfSessionInvalid(error: Throwable, source: String): Boolean {
         val invalid = if (error.isJwtExpiredError()) refreshRejected() else error.isDeletedAccountError()
         if (!invalid) return false
@@ -263,22 +241,6 @@ object AuthRepository {
         localCleanup.onFailure { error ->
             log.e(error) { "Local account cleanup failed after losing the session" }
         }
-    }
-
-    suspend fun deleteAccount(): Result<Unit> = runCatching {
-        _error.value = null
-        SupabaseProvider.client.functions.invoke("delete-account")
-        AuthStorage.saveFlag(KEY_HAD_ACCOUNT_SESSION, false)
-        SupabaseProvider.client.auth.signOut()
-        validatedRemoteUserId = null
-        try {
-            LocalAccountDataCleaner.wipe()
-        } finally {
-            _state.value = AuthState.Unauthenticated
-        }
-    }.onFailure { e ->
-        log.e(e) { "Account deletion failed" }
-        _error.value = e.message ?: getString(Res.string.auth_account_deletion_failed)
     }
 
     fun clearError() {
