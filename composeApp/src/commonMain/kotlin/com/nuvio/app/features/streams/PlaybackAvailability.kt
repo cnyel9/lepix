@@ -10,6 +10,7 @@ import com.nuvio.app.features.addons.AddonRepository
 import com.nuvio.app.features.addons.ManagedAddon
 import com.nuvio.app.features.addons.supportsResource
 import com.nuvio.app.features.details.MetaDetailsRepository
+import com.nuvio.app.features.idlix.IdlixPlaybackRegistry
 import com.nuvio.app.features.downloads.DownloadsRepository
 import com.nuvio.app.features.plugins.PluginRepository
 import com.nuvio.app.features.plugins.PluginsUiState
@@ -34,7 +35,10 @@ internal class PlaybackAvailability(
     fun canStream(type: String, videoId: String): Boolean =
         hasCompatiblePlaybackSource(addons, plugins, type, videoId) ||
             MetaDetailsRepository.findEmbeddedStreams(videoId).isNotEmpty() ||
-            ServerStreams.canServe(type, videoId)
+            ServerStreams.canServe(type, videoId) ||
+            IdlixPlaybackRegistry.isKnownEpisodeId(videoId) ||
+            IdlixPlaybackRegistry.isKnownContent(videoId) ||
+            IdlixPlaybackRegistry.isKnownContent(videoId.substringBefore(":"))
 
     fun canPlay(
         type: String,
