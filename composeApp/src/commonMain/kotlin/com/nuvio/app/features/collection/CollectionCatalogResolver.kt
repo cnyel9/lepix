@@ -11,21 +11,7 @@ internal data class ResolvedCollectionCatalog(
 
 internal fun List<ManagedAddon>.findCollectionCatalog(
     source: CollectionCatalogSource,
-): ResolvedCollectionCatalog? {
-    val activeAddons = enabledAddons()
-    val declaredAddon = activeAddons.firstOrNull { it.manifest?.id == source.addonId }
-    val declaredCatalog = declaredAddon?.manifest?.catalogs?.findSourceCatalog(source)
-    if (declaredAddon != null && declaredCatalog != null) {
-        return ResolvedCollectionCatalog(addon = declaredAddon, catalog = declaredCatalog)
-    }
-
-    return activeAddons.firstNotNullOfOrNull { addon ->
-        val catalog = addon.manifest?.catalogs?.find {
-            it.id == source.catalogId && it.type == source.type
-        } ?: return@firstNotNullOfOrNull null
-        ResolvedCollectionCatalog(addon = addon, catalog = catalog)
-    }
-}
+): ResolvedCollectionCatalog? = null
 
 internal fun List<AvailableCatalog>.findAvailableCatalog(
     source: CollectionCatalogSource,

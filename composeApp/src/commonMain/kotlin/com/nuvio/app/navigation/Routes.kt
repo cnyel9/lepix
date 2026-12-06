@@ -40,29 +40,6 @@ data class DetailRoute(
     override val title: String? = null,
 ) : AppRoute
 
-@Serializable
-data class PersonDetailRoute(
-    val personId: Int,
-    val personName: String,
-    val personPhoto: String? = null,
-    val castAvatarTransitionKey: String? = null,
-    val preferCrew: Boolean = false,
-) : AppRoute {
-    override val title: String
-        get() = personName
-}
-
-@Serializable
-data class EntityBrowseRoute(
-    val entityKind: String,
-    val entityId: Int,
-    val entityName: String,
-    val sourceType: String = "tv",
-) : AppRoute {
-    override val title: String
-        get() = entityName
-}
-
 /** A settings leaf promoted from the former in-screen page state machine. */
 @Serializable
 data class SettingsPageRoute(
@@ -96,9 +73,6 @@ data class DownloadShowRoute(
     val showId: String,
     override val title: String,
 ) : AppRoute
-
-@Serializable
-data class AddonsSettingsRoute(override val title: String = "") : SettingsDestinationRoute
 
 @Serializable
 data class PluginsSettingsRoute(override val title: String = "") : SettingsDestinationRoute

@@ -41,11 +41,8 @@ import org.jetbrains.compose.resources.stringResource
 
 private const val TmdbUrl = "https://www.themoviedb.org"
 private const val ImdbDatasetsUrl = "https://developer.imdb.com/non-commercial-datasets/"
-private const val TraktUrl = "https://trakt.tv"
-private const val SimklUrl = "https://simkl.com"
 private const val PremiumizeUrl = "https://www.premiumize.me"
 private const val TorboxUrl = "https://torbox.app"
-private const val MdbListUrl = "https://mdblist.com"
 private const val IntroDbUrl = "https://introdb.app/"
 private const val NuvioRepositoryUrl = "https://github.com/NuvioMedia/NuvioMobile"
 private const val MpvKitUrl = "https://github.com/mpvkit/MPVKit"
@@ -342,18 +339,6 @@ private fun attributionItems(): List<AttributionItem> = listOf(
         link = TmdbUrl,
     ),
     AttributionItem(
-        titleRes = Res.string.settings_licenses_attributions_trakt_title,
-        bodyRes = Res.string.settings_licenses_attributions_trakt_body,
-        logo = IntegrationLogo.Trakt,
-        link = TraktUrl,
-    ),
-    AttributionItem(
-        titleRes = Res.string.settings_licenses_attributions_simkl_title,
-        bodyRes = Res.string.settings_licenses_attributions_simkl_body,
-        logo = IntegrationLogo.Simkl,
-        link = SimklUrl,
-    ),
-    AttributionItem(
         titleRes = Res.string.settings_licenses_attributions_premiumize_title,
         bodyRes = Res.string.settings_licenses_attributions_premiumize_body,
         logo = null,
@@ -366,12 +351,6 @@ private fun attributionItems(): List<AttributionItem> = listOf(
         logo = null,
         logoUrl = cloudLibraryDisplayArtworkUrl(TorboxCloudLibraryPosterUrl),
         link = TorboxUrl,
-    ),
-    AttributionItem(
-        titleRes = Res.string.settings_licenses_attributions_mdblist_title,
-        bodyRes = Res.string.settings_licenses_attributions_mdblist_body,
-        logo = IntegrationLogo.MdbList,
-        link = MdbListUrl,
     ),
     AttributionItem(
         titleRes = Res.string.settings_licenses_attributions_introdb_title,

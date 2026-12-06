@@ -57,7 +57,6 @@ import com.nuvio.app.navigation.PosterNavigationState
 import com.nuvio.app.navigation.posterNavigationEntry
 import com.nuvio.app.core.auth.AuthRepository
 import com.nuvio.app.core.auth.AuthState
-import com.nuvio.app.core.auth.DeviceSessionRegistration
 import com.nuvio.app.core.build.AppFeaturePolicy
 import com.nuvio.app.core.deeplink.AppDeepLink
 import com.nuvio.app.core.deeplink.AppDeepLinkRepository
@@ -86,10 +85,6 @@ import com.nuvio.app.core.ui.isLiquidGlassNativeTabBarSupported
 import com.nuvio.app.core.ui.localizedContinueWatchingSubtitle
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.platformExitApp
-import com.nuvio.app.features.addons.AddAddonResult
-import com.nuvio.app.features.addons.AddonRepository
-import com.nuvio.app.features.addons.enabledAddons
-import com.nuvio.app.features.addons.isWaitingForFirstEnabledManifest
 import com.nuvio.app.features.catalog.CatalogTarget
 import com.nuvio.app.features.cloud.CloudLibraryContentType
 import com.nuvio.app.features.cloud.CloudLibraryFile
@@ -110,7 +105,6 @@ import com.nuvio.app.features.downloads.DownloadsRepository
 import com.nuvio.app.features.home.HomeCatalogSection
 import com.nuvio.app.features.home.HomeCatalogSettingsRepository
 import com.nuvio.app.features.home.HomeRepository
-import com.nuvio.app.features.home.buildAddonCatalogRefreshSignature
 import com.nuvio.app.features.home.opensDetails
 import com.nuvio.app.features.home.components.shouldBlurContinueWatchingArtwork
 import com.nuvio.app.features.library.LibraryItem
@@ -149,7 +143,6 @@ import com.nuvio.app.features.player.HidePlayerSystemBars
 import com.nuvio.app.features.player.rememberExternalPlayerLauncher
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.settings.AccountSettingsScreen
-import com.nuvio.app.features.settings.AddonsSettingsScreen
 import com.nuvio.app.features.settings.ContinueWatchingSettingsScreen
 import com.nuvio.app.features.settings.HomescreenSettingsScreen
 import com.nuvio.app.features.settings.LicensesAttributionsSettingsScreen
@@ -297,7 +290,6 @@ internal fun MainAppContent(
         var pickerError by remember { mutableStateOf<String?>(null) }
         var pendingTrackingRemoval by remember { mutableStateOf<PendingTrackingMembershipRemoval?>(null) }
         val trackingListsUpdateFailedMessage = stringResource(Res.string.tracking_lists_update_failed)
-        remember { AddonRepository.initialize() }
         val librarySourceMode by remember {
             LibraryRepository.ensureLoaded()
             LibraryRepository.uiState
@@ -364,7 +356,6 @@ internal fun MainAppContent(
     val continueWatchingSettingsTitle = stringResource(Res.string.compose_settings_page_continue_watching)
     val debridSettingsTitle = stringResource(Res.string.compose_settings_page_debrid)
     val downloadsTitle = stringResource(Res.string.compose_settings_root_downloads_title)
-    val addonsSettingsTitle = stringResource(Res.string.compose_settings_page_addons)
     val pluginsSettingsTitle = stringResource(Res.string.compose_settings_page_plugins)
     val accountSettingsTitle = stringResource(Res.string.compose_settings_page_account)
     val supportersSettingsTitle = stringResource(Res.string.compose_settings_page_supporters_contributors)
@@ -392,17 +383,10 @@ internal fun MainAppContent(
         ServerRepository.uiState
     }.collectMappedAsState { it.revision }
 
-    LaunchedEffect(appContentGeneration, serversRevision) {
+    LaunchedEffect(appContentGeneration) {
         if (!ownsAppRuntime) return@LaunchedEffect
-        AddonRepository.uiState
-            .map { state -> buildAddonCatalogRefreshSignature(state.addons) }
-            .distinctUntilChanged()
-            .collectLatest {
-                val enabledAddons = AddonRepository.uiState.value.addons.enabledAddons()
-                if (enabledAddons.isWaitingForFirstEnabledManifest()) return@collectLatest
-                HomeCatalogSettingsRepository.syncCatalogs(enabledAddons)
-                HomeRepository.refresh(enabledAddons)
-            }
+        HomeCatalogSettingsRepository.syncCatalogs(emptyList())
+        HomeRepository.refresh(emptyList())
     }
 
     fun activateTab(tab: AppScreenTab) {
@@ -666,7 +650,6 @@ internal fun MainAppContent(
                 when (visibility) {
                     AppVisibility.Foreground -> {
                         NetworkStatusRepository.requestForegroundRefresh()
-                        DeviceSessionRegistration.registerIfAuthenticated()
                         MemberAccessRepository.refreshIfStale()
                         if (syncProfileId != null) {
                             SyncManager.startPeriodicNuvioSyncPull(syncProfileId)
@@ -741,27 +724,6 @@ internal fun MainAppContent(
                             )
                         ) {
                             launchSingleTop = true
-                        }
-                        AppDeepLinkRepository.markConsumed(deepLink)
-                    }
-
-                    is AppDeepLink.AddonInstall -> {
-                        activateTab(AppScreenTab.Settings)
-                        navController.navigate(AddonsSettingsRoute(addonsSettingsTitle)) {
-                            launchSingleTop = true
-                        }
-                        NuvioToastController.show(getString(Res.string.addons_modal_checking_title))
-                        AddonRepository.initialize()
-                        when (val result = AddonRepository.addAddon(deepLink.manifestUrl)) {
-                            is AddAddonResult.Success -> {
-                                NuvioToastController.show(
-                                    getString(Res.string.addons_modal_success_message, result.manifest.name),
-                                )
-                            }
-
-                            is AddAddonResult.Error -> {
-                                NuvioToastController.show(result.message)
-                            }
                         }
                         AppDeepLinkRepository.markConsumed(deepLink)
                     }
@@ -1463,7 +1425,6 @@ internal fun MainAppContent(
                                 onHomescreenSettingsClick = { navController.navigate(HomescreenSettingsRoute(homescreenSettingsTitle)) },
                                 onMetaScreenSettingsClick = { navController.navigate(MetaScreenSettingsRoute(metaScreenSettingsTitle)) },
                                 onContinueWatchingSettingsClick = { navController.navigate(ContinueWatchingSettingsRoute(continueWatchingSettingsTitle)) },
-                                onAddonsSettingsClick = { navController.navigate(AddonsSettingsRoute(addonsSettingsTitle)) },
                                 onPluginsSettingsClick = {
                                     if (AppFeaturePolicy.pluginsEnabled) {
                                         navController.navigate(PluginsSettingsRoute(pluginsSettingsTitle))
@@ -1547,17 +1508,6 @@ internal fun MainAppContent(
                         sharedTransitionScope = this@SharedTransitionLayout,
                         animatedVisibilityScope = LocalNavAnimatedContentScope.current,
                     )
-                }
-                entry<PersonDetailRoute> { route ->
-                    PersonDestination(
-                        route = route,
-                        navController = navController,
-                        sharedTransitionScope = this@SharedTransitionLayout,
-                        animatedVisibilityScope = LocalNavAnimatedContentScope.current,
-                    )
-                }
-                entry<EntityBrowseRoute> { route ->
-                    EntityDestination(route = route, navController = navController)
                 }
                 entry<StreamRoute> { route ->
                     StreamDestination(
@@ -1652,11 +1602,6 @@ internal fun MainAppContent(
                         navController = navController,
                         onOpenDownload = ::openDownloadedItem,
                     )
-                }
-                entry<AddonsSettingsRoute> { route ->
-                    SettingsDestination(route, navController) { onBack ->
-                        AddonsSettingsScreen(onBack = onBack)
-                    }
                 }
                 if (AppFeaturePolicy.pluginsEnabled) {
                     entry<PluginsSettingsRoute> { route ->

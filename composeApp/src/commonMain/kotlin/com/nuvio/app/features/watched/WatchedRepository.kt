@@ -957,7 +957,7 @@ object WatchedRepository {
             } else {
                 val episodeNumber = episode.episode
                 if (episodeNumber != null) {
-                    com.nuvio.app.features.simkl.SimklAnimeWatchedFallback.isWatched(episode.id, episodeNumber)
+                    false
                 } else {
                     false
                 }

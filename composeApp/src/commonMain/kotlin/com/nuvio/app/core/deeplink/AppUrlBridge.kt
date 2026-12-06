@@ -17,10 +17,6 @@ internal sealed interface AppDeepLink {
         val id: String,
     ) : AppDeepLink
 
-    data class AddonInstall(
-        val manifestUrl: String,
-    ) : AppDeepLink
-
     data object Downloads : AppDeepLink
 
     data class Party(
@@ -70,13 +66,6 @@ fun buildDownloadsDeepLinkUrl(): String = "nuvio://downloads"
 internal fun parseAppDeepLink(url: String): AppDeepLink? {
     val parsedUrl = runCatching { Url(url) }.getOrNull() ?: return null
     val scheme = parsedUrl.protocol.name.lowercase()
-    if (scheme == "stremio") {
-        return if (looksLikeAddonHost(parsedUrl.host.lowercase())) {
-            customSchemeToHttpsUrl(url, scheme)?.let(AppDeepLink::AddonInstall)
-        } else {
-            null
-        }
-    }
     val host = parsedUrl.host.lowercase()
     val pathSegments = parsedUrl.pathSegments.map(String::trim).filter(String::isNotBlank)
     if (scheme == "https") {
@@ -106,13 +95,7 @@ internal fun parseAppDeepLink(url: String): AppDeepLink? {
 
         "auth" -> null
 
-        else -> {
-            if (looksLikeAddonHost(host)) {
-                customSchemeToHttpsUrl(url, scheme)?.let(AppDeepLink::AddonInstall)
-            } else {
-                null
-            }
-        }
+        else -> null
     }
 }
 
@@ -176,17 +159,3 @@ private fun normalizeDeepLinkId(value: String): String =
         .takeIf(String::isNotBlank)
         .orEmpty()
 
-private fun looksLikeAddonHost(host: String): Boolean =
-    host.contains('.') ||
-        host.equals("localhost", ignoreCase = true) ||
-        host.any(Char::isDigit)
-
-private fun customSchemeToHttpsUrl(url: String, scheme: String): String? {
-    val prefix = "$scheme://"
-    val rest = url.trim()
-        .takeIf { it.startsWith(prefix, ignoreCase = true) }
-        ?.substring(prefix.length)
-        ?.takeIf { it.isNotBlank() && !it.startsWith("/") }
-        ?: return null
-    return "https://$rest"
-}

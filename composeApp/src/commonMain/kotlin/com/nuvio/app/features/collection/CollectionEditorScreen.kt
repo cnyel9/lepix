@@ -69,7 +69,6 @@ import com.nuvio.app.core.ui.NuvioSurfaceCard
 import com.nuvio.app.core.ui.nuvioSafeBottomPadding
 import com.nuvio.app.core.ui.PlatformBackHandler
 import com.nuvio.app.features.home.PosterShape
-import com.nuvio.app.features.trakt.TraktPublicListSearchResult
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 import sh.calvin.reorderable.ReorderableCollectionItemScope
@@ -209,30 +208,6 @@ fun CollectionEditorScreen(
             onBack = {
                 closePage(CollectionEditorPage.CatalogPicker) {
                     CollectionEditorRepository.hideCatalogPicker()
-                }
-            },
-        )
-        return
-    }
-
-    if (page == CollectionEditorPage.TmdbSourcePicker) {
-        TmdbSourcePickerScreen(
-            state = state,
-            onBack = {
-                closePage(CollectionEditorPage.TmdbSourcePicker) {
-                    CollectionEditorRepository.hideTmdbSourcePicker()
-                }
-            },
-        )
-        return
-    }
-
-    if (page == CollectionEditorPage.TraktSourcePicker) {
-        TraktSourcePickerScreen(
-            state = state,
-            onBack = {
-                closePage(CollectionEditorPage.TraktSourcePicker) {
-                    CollectionEditorRepository.hideTraktSourcePicker()
                 }
             },
         )
@@ -804,40 +779,6 @@ private fun FolderEditorPage(
                         ) {
                             TextButton(
                                 onClick = {
-                                    CollectionEditorRepository.showTmdbSourcePicker()
-                                    onNavigateToPage?.invoke(
-                                        CollectionEditorPage.TmdbSourcePicker,
-                                        tmdbSourcePickerTitle,
-                                    )
-                                },
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Add,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(stringResource(Res.string.source_tmdb))
-                            }
-                            TextButton(
-                                onClick = {
-                                    CollectionEditorRepository.showTraktSourcePicker()
-                                    onNavigateToPage?.invoke(
-                                        CollectionEditorPage.TraktSourcePicker,
-                                        traktSourcePickerTitle,
-                                    )
-                                },
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Add,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(stringResource(Res.string.collections_editor_add_trakt_source))
-                            }
-                            TextButton(
-                                onClick = {
                                     CollectionEditorRepository.showCatalogPicker()
                                     onNavigateToPage?.invoke(
                                         CollectionEditorPage.CatalogPicker,
@@ -885,13 +826,6 @@ private fun FolderEditorPage(
                                 } else if (source.isTrakt) {
                                     FolderTraktSourceCard(
                                         source = source,
-                                        onEdit = {
-                                            CollectionEditorRepository.editTraktSource(index)
-                                            onNavigateToPage?.invoke(
-                                                CollectionEditorPage.TraktSourcePicker,
-                                                editTraktSourcePickerTitle,
-                                            )
-                                        },
                                         onRemove = { CollectionEditorRepository.removeCatalogSource(index) },
                                     )
                                 } else if (addonSource != null) {
@@ -2234,7 +2168,6 @@ private fun FolderTmdbSourceCard(
 @Composable
 private fun FolderTraktSourceCard(
     source: CollectionSource,
-    onEdit: () -> Unit,
     onRemove: () -> Unit,
 ) {
     NuvioSurfaceCard {
@@ -2253,17 +2186,6 @@ private fun FolderTraktSourceCard(
                         text = stringResource(Res.string.source_trakt),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                IconButton(
-                    onClick = onEdit,
-                    modifier = Modifier.size(36.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Edit,
-                        contentDescription = stringResource(Res.string.action_edit),
-                        modifier = Modifier.size(20.dp),
-                        tint = MaterialTheme.colorScheme.primary,
                     )
                 }
                 IconButton(

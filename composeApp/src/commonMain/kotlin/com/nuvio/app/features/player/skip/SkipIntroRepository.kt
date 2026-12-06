@@ -1,7 +1,6 @@
 package com.nuvio.app.features.player.skip
 
 import com.nuvio.app.features.player.PlayerSettingsRepository
-import com.nuvio.app.features.tmdb.TmdbService
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 
@@ -24,8 +23,8 @@ object SkipIntroRepository {
         ) return emptyList()
         val imdbId = resolveMovieSkipImdbId(
             contentId, videoId,
-            resolveTmdb = { TmdbService.tmdbToImdb(it, "movie") },
-            resolveAnime = { source, id -> SimklIdResolver.resolveIds(source, id)?.imdb },
+            resolveTmdb = { null },
+            resolveAnime = { _, _ -> null },
         ) ?: return emptyList()
         val cacheKey = "movie:$imdbId"
         cache[cacheKey]?.let { return it }
@@ -49,19 +48,9 @@ object SkipIntroRepository {
         val introDbDeferred = async {
             if (introDbConfigured) fetchFromIntroDb(imdbId, season, episode) else emptyList()
         }
-        // Resolve IMDB -> season-specific MAL/AniList via Simkl full_anime_seasons
-        val simklIdsDeferred = async { SimklIdResolver.resolveIdsForImdbEpisode(imdbId, season, episode) }
-        val simklIds = simklIdsDeferred.await()
-        val malId = simklIds?.mal
-        val anilistId = simklIds?.anilist
-
-        // Remap the TVDB episode number to the anime-entry-local episode number.
-        val animeEpisode = if (simklIds != null) {
-            val mapping = SimklIdResolver.getEpisodeMapping(simklIds.simklId, simklIds.type)
-            mapping.firstOrNull { it.tvdbSeason == season && it.tvdbEpisode == episode }
-                ?.animeEpisode
-                ?: episode
-        } else episode
+        val malId: String? = null
+        val anilistId: String? = null
+        val animeEpisode = episode
 
         val aniSkipDeferred = async {
             if (malId != null) fetchFromAniSkip(malId, animeEpisode) else emptyList()
@@ -93,18 +82,11 @@ object SkipIntroRepository {
 
         val aniSkipDeferred = async { fetchFromAniSkip(malId, episode) }
 
-        val simklIdsDeferred = async { SimklIdResolver.resolveIds("mal", malId) }
-        val simklIds = simklIdsDeferred.await()
-        val resolvedImdbId = imdbId ?: simklIds?.imdb
+        val resolvedImdbId = imdbId
 
-        val tvdbDeferred = async {
-            if (introDbConfigured && resolvedImdbId != null && imdbSeason == null && simklIds != null) {
-                SimklIdResolver.resolveEpisodeTvdb("mal", malId, episode)
-            } else null
-        }
+        val tvdbDeferred = async { null as Pair<Int, Int>? }
 
-        // Anime-Skip only needs the AniList id, so it must not depend on the IntroDB episode mapping.
-        val anilistId = simklIds?.anilist
+        val anilistId: String? = null
         val animeSkipDeferred = async {
             if (anilistId != null) fetchFromAnimeSkip(anilistId, episode, season = null) else emptyList()
         }
@@ -137,23 +119,16 @@ object SkipIntroRepository {
         val cacheKey = "kitsu:$kitsuId:$episode"
         cache[cacheKey]?.let { return@coroutineScope it }
 
-        val simklIdsDeferred = async { SimklIdResolver.resolveIds("kitsu", kitsuId) }
-        val simklIds = simklIdsDeferred.await()
-        val malIdStr = simklIds?.mal
-        val resolvedImdbId = imdbId ?: simklIds?.imdb
+        val malIdStr: String? = null
+        val resolvedImdbId = imdbId
 
         val aniSkipDeferred = async {
             if (malIdStr != null) fetchFromAniSkip(malIdStr, episode) else emptyList()
         }
 
-        val tvdbDeferred = async {
-            if (introDbConfigured && resolvedImdbId != null && imdbSeason == null && simklIds != null) {
-                SimklIdResolver.resolveEpisodeTvdb("kitsu", kitsuId, episode)
-            } else null
-        }
+        val tvdbDeferred = async { null as Pair<Int, Int>? }
 
-        // Anime-Skip only needs the AniList id, so it must not depend on the IntroDB episode mapping.
-        val anilistId = simklIds?.anilist
+        val anilistId: String? = null
         val animeSkipDeferred = async {
             if (anilistId != null) fetchFromAnimeSkip(anilistId, episode, season = null) else emptyList()
         }
@@ -300,7 +275,6 @@ object SkipIntroRepository {
     fun clearCache() {
         cache.clear()
         animeSkipShowIdCache.clear()
-        SimklIdResolver.clearCache()
     }
 }
 

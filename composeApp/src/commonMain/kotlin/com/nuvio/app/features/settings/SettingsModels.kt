@@ -176,25 +176,10 @@ internal enum class SettingsPage(
         category = SettingsCategory.Watch,
         parentPage = Root,
     ),
-    Addons(
-        titleRes = Res.string.compose_settings_page_addons,
-        category = SettingsCategory.Watch,
-        parentPage = ContentDiscovery,
-    ),
     Plugins(
         titleRes = Res.string.compose_settings_page_plugins,
         category = SettingsCategory.Watch,
         parentPage = ContentDiscovery,
-    ),
-    MediaServers(
-        titleRes = Res.string.compose_settings_page_media_servers,
-        category = SettingsCategory.Watch,
-        parentPage = ContentDiscovery,
-    ),
-    MediaServer(
-        titleRes = Res.string.compose_settings_page_media_server,
-        category = SettingsCategory.Watch,
-        parentPage = MediaServers,
     ),
     Homescreen(
         titleRes = Res.string.compose_settings_page_homescreen,
@@ -210,16 +195,6 @@ internal enum class SettingsPage(
         titleRes = Res.string.compose_settings_page_integrations,
         category = SettingsCategory.Services,
         parentPage = Root,
-    ),
-    TmdbEnrichment(
-        titleRes = Res.string.compose_settings_page_tmdb_enrichment,
-        category = SettingsCategory.Services,
-        parentPage = Integrations,
-    ),
-    MdbListRatings(
-        titleRes = Res.string.compose_settings_page_mdblist_ratings,
-        category = SettingsCategory.Services,
-        parentPage = Integrations,
     ),
     Debrid(
         titleRes = Res.string.compose_settings_page_debrid,
@@ -262,15 +237,10 @@ internal val SettingsPage.icon: ImageVector
         SettingsPage.ContinueWatching -> Icons.Default.History
         SettingsPage.PosterCustomization -> Icons.Default.RoundedCorner
         SettingsPage.ContentDiscovery -> Icons.Default.Explore
-        SettingsPage.Addons -> Icons.Default.Extension
         SettingsPage.Plugins -> Icons.Default.Power
-        SettingsPage.MediaServers -> Icons.Default.Dns
-        SettingsPage.MediaServer -> Icons.Default.Dns
         SettingsPage.Homescreen -> Icons.Default.Dashboard
         SettingsPage.MetaScreen -> Icons.Default.Description
         SettingsPage.Integrations -> Icons.Default.Link
-        SettingsPage.TmdbEnrichment -> Icons.Default.Link
-        SettingsPage.MdbListRatings -> Icons.Default.Link
         SettingsPage.Debrid -> Icons.Default.Link
         SettingsPage.TraktAuthentication -> Icons.Default.Sync
         SettingsPage.PlaybackPlayer -> Icons.Default.SmartDisplay

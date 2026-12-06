@@ -60,7 +60,7 @@ internal fun LazyListScope.discoverContent(
             Text(
                 text = stringResource(
                     Res.string.discover_catalog_context,
-                    selectedCatalog.addonName,
+                    selectedCatalog.catalogName,
                     selectedCatalog.type.displayTypeLabel(),
                 ),
                 modifier = Modifier.padding(horizontal = 16.dp),
@@ -216,11 +216,6 @@ private fun DiscoverEmptyStateCard(
     val message: String
 
     when (reason) {
-        DiscoverEmptyStateReason.NoActiveAddons -> {
-            title = stringResource(Res.string.home_empty_no_sources_title)
-            message = stringResource(Res.string.search_empty_no_sources_message)
-        }
-
         DiscoverEmptyStateReason.NoDiscoverCatalogs -> {
             title = stringResource(Res.string.discover_empty_no_catalogs_title)
             message = stringResource(Res.string.discover_empty_no_catalogs_message)

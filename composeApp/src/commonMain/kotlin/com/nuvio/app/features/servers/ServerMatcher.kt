@@ -3,8 +3,6 @@ package com.nuvio.app.features.servers
 import co.touchlab.kermit.Logger
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaDetailsRepository
-import com.nuvio.app.features.tmdb.TmdbMetadataService
-import com.nuvio.app.features.tmdb.TmdbService
 import com.nuvio.app.features.tracking.TrackingExternalIds
 import com.nuvio.app.features.tracking.parseTrackingExternalIds
 import kotlinx.atomicfu.locks.SynchronizedObject
@@ -52,9 +50,7 @@ internal class LibraryIndex(entries: List<ServerIndexEntry>) {
 internal class ServerMatcher(
     private val cachedMeta: (String, String) -> MetaDetails? = MetaDetailsRepository::peek,
     private val fetchMeta: suspend (String, String) -> MetaDetails? = { type, id -> MetaDetailsRepository.fetch(type, id) },
-    private val originalTitle: (Long, ServerMediaKind) -> String? = { id, kind ->
-        TmdbMetadataService.cachedOriginalTitle(id.toString(), kind.contentType)
-    },
+    private val originalTitle: (Long, ServerMediaKind) -> String? = { _, _ -> null },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     private val nowMs: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) {
@@ -238,27 +234,7 @@ internal class ServerMatcher(
         }
     }
 
-    private suspend fun withConvertedIds(request: MatchRequest): TrackingExternalIds {
-        val ids = withConvertedImdb(request)
-        if (ids.tmdb != null) return ids
-        val imdb = ids.imdb ?: return ids
-        val tmdb = withTimeoutOrNull(CONVERSION_TIMEOUT_MS) {
-            runCatching { TmdbService.ensureTmdbId(imdb, request.kind.contentType) }.getOrNull()
-        }?.toLongOrNull() ?: return ids
-        return ids.copy(tmdb = tmdb)
-    }
-
-    private suspend fun withConvertedImdb(request: MatchRequest): TrackingExternalIds {
-        val ids = request.ids
-        val tmdb = ids.tmdb
-        if (ids.imdb != null || tmdb == null) return ids
-        synchronized(lock) { convertedImdb[tmdb] }?.let { return ids.copy(imdb = it) }
-        val imdb = withTimeoutOrNull(CONVERSION_TIMEOUT_MS) {
-            runCatching { TmdbService.tmdbToImdb(tmdb.toInt(), request.kind.contentType) }.getOrNull()
-        }?.takeIf { it.startsWith("tt") } ?: return ids
-        synchronized(lock) { convertedImdb[tmdb] = imdb }
-        return ids.copy(imdb = imdb)
-    }
+    private suspend fun withConvertedIds(request: MatchRequest): TrackingExternalIds = request.ids
 
     private class IndexBuild(val revision: Int, val startedAtMs: Long) {
         val result = CompletableDeferred<LibraryIndex>()

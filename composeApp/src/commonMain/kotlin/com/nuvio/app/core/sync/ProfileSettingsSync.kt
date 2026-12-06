@@ -10,9 +10,6 @@ import com.nuvio.app.features.debrid.DebridSettingsRepository
 import com.nuvio.app.features.debrid.DebridSettingsStorage
 import com.nuvio.app.features.details.MetaScreenSettingsStorage
 import com.nuvio.app.features.details.MetaScreenSettingsRepository
-import com.nuvio.app.features.mdblist.MdbListMetadataService
-import com.nuvio.app.features.mdblist.MdbListSettingsStorage
-import com.nuvio.app.features.mdblist.MdbListSettingsRepository
 import com.nuvio.app.features.notifications.EpisodeReleaseNotificationsRepository
 import com.nuvio.app.features.player.PlayerSettingsStorage
 import com.nuvio.app.features.player.PlayerSettingsRepository
@@ -27,11 +24,7 @@ import com.nuvio.app.features.settings.ThemeSettingsStorage
 import com.nuvio.app.features.settings.ThemeSettingsRepository
 import com.nuvio.app.features.streams.StreamBadgeSettingsRepository
 import com.nuvio.app.features.streams.StreamBadgeSettingsStorage
-import com.nuvio.app.features.tmdb.TmdbSettingsStorage
-import com.nuvio.app.features.tmdb.TmdbSettingsRepository
-import com.nuvio.app.features.trakt.TraktCommentsStorage
-import com.nuvio.app.features.trakt.TraktCommentsSettings
-import com.nuvio.app.features.trakt.TraktSettingsStorage
+import com.nuvio.app.features.tracking.TrackingSettingsStorage
 import com.nuvio.app.features.tracking.TrackingSettingsRepository
 import com.nuvio.app.features.watchprogress.ContinueWatchingPreferencesStorage
 import com.nuvio.app.features.watchprogress.ContinueWatchingPreferencesRepository
@@ -87,7 +80,6 @@ object ProfileSettingsSync {
         if (observeJob?.isActive == true) return
         ensureRepositoriesLoaded()
         ProviderCredentialSync.startObserving()
-        MediaServerSync.startObserving()
         observeLocalChangesAndPush()
     }
 
@@ -96,7 +88,6 @@ object ProfileSettingsSync {
         observeJob = null
         skipNextPushSignature = null
         ProviderCredentialSync.clearAccountState()
-        MediaServerSync.clearAccountState()
     }
 
     fun onProfileChanged() {
@@ -195,13 +186,10 @@ object ProfileSettingsSync {
             PlayerSettingsRepository.uiState.map { "player" },
             StreamBadgeSettingsRepository.uiState.map { "stream_badges" },
             DebridSettingsRepository.uiState.map { "debrid" },
-            TmdbSettingsRepository.uiState.map { "tmdb" },
-            MdbListSettingsRepository.uiState.map { "mdblist" },
             MetaScreenSettingsRepository.uiState.map { "meta" },
             CollectionMobileSettingsRepository.uiState.map { "collection_mobile_settings" },
             ContinueWatchingPreferencesRepository.uiState.map { "continue_watching" },
             TrackingSettingsRepository.uiState.map { "trakt_settings" },
-            TraktCommentsSettings.enabled.map { "trakt_comments" },
             EpisodeReleaseNotificationsRepository.uiState.map { "episode_release_alerts" },
         )
 
@@ -254,19 +242,10 @@ object ProfileSettingsSync {
                     PROFILE_DEBRID_SETTINGS_FEATURE,
                     DebridSettingsStorage.exportToSyncPayload(),
                 ),
-                tmdbSettings = withoutProfileCredentials(
-                    PROFILE_TMDB_SETTINGS_FEATURE,
-                    TmdbSettingsStorage.exportToSyncPayload(),
-                ),
-                mdbListSettings = withoutProfileCredentials(
-                    PROFILE_MDBLIST_SETTINGS_FEATURE,
-                    MdbListSettingsStorage.exportToSyncPayload(),
-                ),
                 metaScreenSettingsPayload = MetaScreenSettingsStorage.loadPayload().orEmpty().trim(),
                 collectionMobileSettingsPayload = CollectionMobileSettingsStorage.loadPayload().orEmpty().trim(),
                 continueWatchingSettingsPayload = ContinueWatchingPreferencesStorage.loadPayload().orEmpty().trim(),
-                traktSettingsPayload = TraktSettingsStorage.loadPayload().orEmpty().trim(),
-                traktCommentsSettings = TraktCommentsStorage.exportToSyncPayload(),
+                traktSettingsPayload = TrackingSettingsStorage.loadPayload().orEmpty().trim(),
                 notificationsSettings = NotificationsSettingsPayload(
                     episodeReleaseAlertsEnabled = EpisodeReleaseNotificationsRepository.uiState.value.isEnabled,
                 ),
@@ -317,25 +296,6 @@ object ProfileSettingsSync {
         )
         DebridSettingsRepository.onProfileChanged()
 
-        TmdbSettingsStorage.replaceFromSyncPayload(
-            preservingLocalProfileCredentials(
-                PROFILE_TMDB_SETTINGS_FEATURE,
-                blob.features.tmdbSettings,
-                TmdbSettingsStorage.exportToSyncPayload(),
-            ),
-        )
-        TmdbSettingsRepository.onProfileChanged()
-
-        MdbListSettingsStorage.replaceFromSyncPayload(
-            preservingLocalProfileCredentials(
-                PROFILE_MDBLIST_SETTINGS_FEATURE,
-                blob.features.mdbListSettings,
-                MdbListSettingsStorage.exportToSyncPayload(),
-            ),
-        )
-        MdbListMetadataService.clearCache()
-        MdbListSettingsRepository.onProfileChanged()
-
         MetaScreenSettingsStorage.savePayload(blob.features.metaScreenSettingsPayload)
         MetaScreenSettingsRepository.onProfileChanged()
 
@@ -345,11 +305,8 @@ object ProfileSettingsSync {
         ContinueWatchingPreferencesStorage.savePayload(blob.features.continueWatchingSettingsPayload)
         ContinueWatchingPreferencesRepository.onProfileChanged()
 
-        TraktSettingsStorage.savePayload(blob.features.traktSettingsPayload)
+        TrackingSettingsStorage.savePayload(blob.features.traktSettingsPayload)
         TrackingSettingsRepository.onProfileChanged()
-
-        TraktCommentsStorage.replaceFromSyncPayload(blob.features.traktCommentsSettings)
-        TraktCommentsSettings.onProfileChanged()
 
         EpisodeReleaseNotificationsRepository.applyFromSyncEnabled(blob.features.notificationsSettings.episodeReleaseAlertsEnabled)
     }
@@ -362,13 +319,10 @@ object ProfileSettingsSync {
         PlayerSettingsRepository.ensureLoaded()
         StreamBadgeSettingsRepository.ensureLoaded()
         DebridSettingsRepository.ensureLoaded()
-        TmdbSettingsRepository.ensureLoaded()
-        MdbListSettingsRepository.ensureLoaded()
         MetaScreenSettingsRepository.ensureLoaded()
         CollectionMobileSettingsRepository.ensureLoaded()
         ContinueWatchingPreferencesRepository.ensureLoaded()
         TrackingSettingsRepository.ensureLoaded()
-        TraktCommentsSettings.ensureLoaded()
         EpisodeReleaseNotificationsRepository.ensureLoaded()
     }
 
