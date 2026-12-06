@@ -28,6 +28,24 @@ object IdlixRepository {
     private val api = IdlixApi()
     private val json get() = api.json
 
+    private const val MAX_FAILURE_REASON_CHARS = 140
+
+    /**
+     * Sebab teknis kegagalan ambil detail terakhir (nama pengecualian dan
+     * baris pertama pesannya, biasanya menyebut field yang gagal decode),
+     * supaya layar detail bisa menampilkannya ringkas dan kegagalan
+     * berikutnya tidak buta. Null bila panggilan detail terakhir berhasil.
+     */
+    var lastDetailFailureReason: String? = null
+        private set
+
+    private fun shortFailureReason(error: Throwable): String {
+        val name = error::class.simpleName ?: "Error"
+        val message = error.message?.lineSequence()?.firstOrNull()?.trim().orEmpty()
+        val combined = if (message.isEmpty()) name else "$name: $message"
+        return combined.take(MAX_FAILURE_REASON_CHARS)
+    }
+
     // ---------- katalog dan jelajahi ----------
 
     /** GET /homepage, data dikembalikan apa adanya seperti gist. */
@@ -117,17 +135,45 @@ object IdlixRepository {
     }
 
     suspend fun getMovieDetail(slugOrId: String): IdlixMovieDetail? {
-        val root = api.requestJson("/movies/${IdlixApi.encodePathSegment(slugOrId)}") ?: return null
-        return runCatching {
+        val root = try {
+            api.requestJson("/movies/${IdlixApi.encodePathSegment(slugOrId)}")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            lastDetailFailureReason = shortFailureReason(e)
+            return null
+        } ?: return null
+        return try {
             json.decodeFromJsonElement(IdlixMovieDetail.serializer(), root)
-        }.getOrNull()
+                .also { lastDetailFailureReason = null }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            // Dulu pengecualian decode dibuang runCatching tanpa jejak;
+            // sekarang sebabnya disimpan untuk pesan error layar.
+            lastDetailFailureReason = shortFailureReason(e)
+            null
+        }
     }
 
     suspend fun getSeriesDetail(slugOrId: String): IdlixSeriesDetail? {
-        val root = api.requestJson("/series/${IdlixApi.encodePathSegment(slugOrId)}") ?: return null
-        return runCatching {
+        val root = try {
+            api.requestJson("/series/${IdlixApi.encodePathSegment(slugOrId)}")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            lastDetailFailureReason = shortFailureReason(e)
+            return null
+        } ?: return null
+        return try {
             json.decodeFromJsonElement(IdlixSeriesDetail.serializer(), root)
-        }.getOrNull()
+                .also { lastDetailFailureReason = null }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            lastDetailFailureReason = shortFailureReason(e)
+            null
+        }
     }
 
     suspend fun getSeasonEpisodes(

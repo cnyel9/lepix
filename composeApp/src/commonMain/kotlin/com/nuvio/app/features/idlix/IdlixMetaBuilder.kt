@@ -20,17 +20,36 @@ import kotlinx.coroutines.CancellationException
 object IdlixMetaBuilder {
     private val log = Logger.withTag("IdlixMetaBuilder")
 
+    /**
+     * Sebab teknis kegagalan build terakhir, diteruskan MetaDetailsRepository
+     * ke teks error layar supaya kegagalan tidak tampil generik buta.
+     * Diisi dari IdlixRepository.lastDetailFailureReason (penyebab terbanyak:
+     * decode detail) atau dari pengecualian build itu sendiri.
+     */
+    var lastFailureReason: String? = null
+        private set
+
     suspend fun buildMeta(type: String, key: String): MetaDetails? {
         if (key.isBlank()) return null
         val normalizedType = type.trim().lowercase()
         val primary = tryBuild(normalizedType, key)
-        if (primary != null) return primary
+        if (primary != null) {
+            lastFailureReason = null
+            return primary
+        }
         // Tipe yang tercatat di registry saat item ini dipetakan adalah bukti
         // dari data IDLIX sendiri; bila tipe dari rute berbeda, coba tipe itu.
         val knownType = IdlixPlaybackRegistry.contentTypeFor(key)
         if (knownType != null && knownType != normalizedType) {
             log.w { "Retrying meta build with registry type=$knownType for key=$key (route type=$normalizedType)" }
-            return tryBuild(knownType, key)
+            val retried = tryBuild(knownType, key)
+            if (retried != null) {
+                lastFailureReason = null
+                return retried
+            }
+        }
+        if (lastFailureReason == null) {
+            lastFailureReason = IdlixRepository.lastDetailFailureReason
         }
         return null
     }
@@ -50,6 +69,9 @@ object IdlixMetaBuilder {
             // id yang dikenal sebagai konten IDLIX, kegagalan ini tampil
             // sebagai error IDLIX, bukan jatuh ke parser addon.
             log.e(e) { "IDLIX meta build failed type=$type key=$key" }
+            val name = e::class.simpleName ?: "Error"
+            val message = e.message?.lineSequence()?.firstOrNull()?.trim().orEmpty()
+            lastFailureReason = (if (message.isEmpty()) name else "$name: $message").take(140)
             null
         }
 

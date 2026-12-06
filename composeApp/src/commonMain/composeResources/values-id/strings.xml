@@ -1255,7 +1255,10 @@
     <string name="details_idlix_load_failed">LePix gagal memuat judul ini dari IDLIX. Silakan coba lagi.</string>
     <string name="settings_idlix_diagnostics_title">Diagnostik IDLIX</string>
     <string name="settings_idlix_diagnostics_row_subtitle">Tangkap respons mentah API IDLIX untuk debugging (build uji)</string>
-    <string name="settings_idlix_diagnostics_intro">Alat khusus build uji. Tidak ada panggilan otomatis. Tekan tombol untuk memanggil API IDLIX satu kali dan menampilkan respons JSON mentah apa adanya.</string>
+    <string name="settings_idlix_diagnostics_intro">Alat khusus build uji. Tidak ada panggilan otomatis. Tekan Ambil Semua untuk menangkap keempat endpoint sekaligus lalu salin gabungannya, atau pakai tombol per endpoint di bawahnya.</string>
+    <string name="settings_idlix_diagnostics_fetch_all">Ambil Semua (4 endpoint)</string>
+    <string name="settings_idlix_diagnostics_fetch_all_done">Ambil Semua selesai</string>
+    <string name="settings_idlix_diagnostics_no_sample">Belum ada judul contoh dari Homepage atau Trending.</string>
     <string name="settings_idlix_diagnostics_fetch_home">Ambil getHome (/homepage)</string>
     <string name="settings_idlix_diagnostics_fetch_trending">Ambil getTrending (/search/trending)</string>
     <string name="settings_idlix_diagnostics_fetch_movie_detail">Ambil getMovieDetail (contoh)</string>

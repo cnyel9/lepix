@@ -2,12 +2,19 @@ package com.nuvio.app.features.idlix
 
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
@@ -46,6 +53,129 @@ object FlexibleStringSerializer : KSerializer<String?> {
     override fun serialize(encoder: Encoder, value: String?) {
         if (value == null) encoder.encodeNull() else encoder.encodeString(value)
     }
+}
+
+/** API mengirim sebagian angka kadang sebagai number, kadang sebagai string angka. */
+object FlexibleIntSerializer : KSerializer<Int?> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("FlexibleInt", PrimitiveKind.INT)
+
+    override fun deserialize(decoder: Decoder): Int? {
+        val input = decoder as? JsonDecoder
+            ?: return runCatching { decoder.decodeInt() }.getOrNull()
+        val element = input.decodeJsonElement()
+        val content = (element as? JsonPrimitive)?.contentOrNull
+            ?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return content.toIntOrNull() ?: content.toDoubleOrNull()?.toInt()
+    }
+
+    override fun serialize(encoder: Encoder, value: Int?) {
+        if (value == null) encoder.encodeNull() else encoder.encodeInt(value)
+    }
+}
+
+/** Pasangan FlexibleIntSerializer untuk field Long. */
+object FlexibleLongSerializer : KSerializer<Long?> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("FlexibleLong", PrimitiveKind.LONG)
+
+    override fun deserialize(decoder: Decoder): Long? {
+        val input = decoder as? JsonDecoder
+            ?: return runCatching { decoder.decodeLong() }.getOrNull()
+        val element = input.decodeJsonElement()
+        val content = (element as? JsonPrimitive)?.contentOrNull
+            ?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return content.toLongOrNull() ?: content.toDoubleOrNull()?.toLong()
+    }
+
+    override fun serialize(encoder: Encoder, value: Long?) {
+        if (value == null) encoder.encodeNull() else encoder.encodeLong(value)
+    }
+}
+
+/**
+ * genres di API ini tidak konsisten bentuknya: katalog mengirim objek
+ * {id, name}, search mengirim array string, dan adapter acuan gist juga
+ * membaca bentuk string CSV. Serializer ini menerima ketiganya: elemen
+ * string menjadi nama genre, elemen objek didecode sebagai IdlixGenre.
+ */
+object IdlixGenreListSerializer : KSerializer<List<IdlixGenre>> {
+    private val listSerializer = ListSerializer(IdlixGenre.serializer())
+
+    override val descriptor: SerialDescriptor = listSerializer.descriptor
+
+    override fun deserialize(decoder: Decoder): List<IdlixGenre> {
+        val input = decoder as? JsonDecoder ?: return emptyList()
+        return decodeGenres(input.decodeJsonElement(), input.json)
+    }
+
+    override fun serialize(encoder: Encoder, value: List<IdlixGenre>) {
+        listSerializer.serialize(encoder, value)
+    }
+
+    private fun decodeGenres(element: JsonElement, json: Json): List<IdlixGenre> =
+        when (element) {
+            is JsonNull -> emptyList()
+            is JsonPrimitive -> namesFromText(element.contentOrNull)
+            is JsonObject -> decodeGenreObject(element, json)?.let { listOf(it) } ?: emptyList()
+            is JsonArray -> element.flatMap { item ->
+                when (item) {
+                    is JsonPrimitive ->
+                        if (item.isString) namesFromText(item.contentOrNull) else emptyList()
+                    is JsonObject ->
+                        decodeGenreObject(item, json)?.let { listOf(it) } ?: emptyList()
+                    else -> emptyList()
+                }
+            }
+            else -> emptyList()
+        }
+
+    private fun namesFromText(text: String?): List<IdlixGenre> =
+        text?.split(",")
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.map { IdlixGenre(name = it) }
+            ?: emptyList()
+
+    private fun decodeGenreObject(element: JsonObject, json: Json): IdlixGenre? =
+        runCatching { json.decodeFromJsonElement(IdlixGenre.serializer(), element) }.getOrNull()
+}
+
+/**
+ * backdrops series bisa berupa array string path, atau array objek ala
+ * TMDB ({filePath, ...}). Serializer ini menormalkan keduanya menjadi
+ * daftar path string.
+ */
+object IdlixBackdropListSerializer : KSerializer<List<String>> {
+    private val listSerializer = ListSerializer(String.serializer())
+
+    override val descriptor: SerialDescriptor = listSerializer.descriptor
+
+    override fun deserialize(decoder: Decoder): List<String> {
+        val input = decoder as? JsonDecoder ?: return emptyList()
+        return when (val element = input.decodeJsonElement()) {
+            is JsonNull -> emptyList()
+            is JsonPrimitive ->
+                element.contentOrNull?.takeIf { element.isString }?.let { listOf(it) } ?: emptyList()
+            is JsonObject -> pathFrom(element)?.let { listOf(it) } ?: emptyList()
+            is JsonArray -> element.mapNotNull { pathFrom(it) }
+            else -> emptyList()
+        }
+    }
+
+    override fun serialize(encoder: Encoder, value: List<String>) {
+        listSerializer.serialize(encoder, value)
+    }
+
+    private fun pathFrom(element: JsonElement): String? =
+        when (element) {
+            is JsonPrimitive -> element.contentOrNull?.takeIf { element.isString }
+            is JsonObject -> listOf("filePath", "file_path", "path", "url", "src")
+                .firstNotNullOfOrNull { key ->
+                    (element[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+                }
+            else -> null
+        }
 }
 
 @Serializable
@@ -91,12 +221,14 @@ data class IdlixCatalogItem(
     val quality: String? = null,
     val country: String? = null,
     /** Hanya movie. */
+    @Serializable(with = FlexibleIntSerializer::class)
     val runtime: Int? = null,
     val originalLanguage: String? = null,
     val contentType: String? = null,
     val genres: List<IdlixGenre> = emptyList(),
     val hasVideo: Boolean? = null,
     /** Hanya series. */
+    @Serializable(with = FlexibleIntSerializer::class)
     val numberOfSeasons: Int? = null,
 ) {
     val isSeries: Boolean
@@ -135,7 +267,9 @@ data class IdlixSearchItem(
     val backdropPath: String? = null,
     val quality: String? = null,
     val slug: String? = null,
+    @Serializable(with = FlexibleIntSerializer::class)
     val numberOfSeasons: Int? = null,
+    @Serializable(with = FlexibleIntSerializer::class)
     val commentCount: Int? = null,
 ) {
     val isSeries: Boolean
@@ -185,13 +319,17 @@ data class IdlixMovieDetail(
     val posterPath: String? = null,
     val backdropPath: String? = null,
     val releaseDate: String? = null,
+    @Serializable(with = FlexibleIntSerializer::class)
     val duration: Int? = null,
+    @Serializable(with = FlexibleIntSerializer::class)
     val runtime: Int? = null,
     @Serializable(with = FlexibleStringSerializer::class)
     val voteAverage: String? = null,
+    @Serializable(with = FlexibleLongSerializer::class)
     val viewCount: Long? = null,
     val quality: String? = null,
     val country: String? = null,
+    @Serializable(with = IdlixGenreListSerializer::class)
     val genres: List<IdlixGenre> = emptyList(),
     val cast: List<IdlixCastMember> = emptyList(),
     val trailerUrl: String? = null,
@@ -210,11 +348,13 @@ data class IdlixMovieDetail(
 data class IdlixSeason(
     @Serializable(with = FlexibleStringSerializer::class)
     val id: String? = null,
+    @Serializable(with = FlexibleIntSerializer::class)
     val seasonNumber: Int? = null,
     val name: String? = null,
     val overview: String? = null,
     val posterPath: String? = null,
     val airDate: String? = null,
+    @Serializable(with = FlexibleIntSerializer::class)
     val episodeCount: Int? = null,
 ) {
     val posterUrl: String?
@@ -229,11 +369,13 @@ data class IdlixEpisode(
     val seasonId: String? = null,
     @Serializable(with = FlexibleStringSerializer::class)
     val tvSeriesId: String? = null,
+    @Serializable(with = FlexibleIntSerializer::class)
     val episodeNumber: Int? = null,
     val name: String? = null,
     val overview: String? = null,
     val stillPath: String? = null,
     val airDate: String? = null,
+    @Serializable(with = FlexibleIntSerializer::class)
     val runtime: Int? = null,
     @Serializable(with = FlexibleStringSerializer::class)
     val voteAverage: String? = null,
@@ -247,6 +389,7 @@ data class IdlixEpisode(
 data class IdlixSeasonDetail(
     @Serializable(with = FlexibleStringSerializer::class)
     val id: String? = null,
+    @Serializable(with = FlexibleIntSerializer::class)
     val seasonNumber: Int? = null,
     val name: String? = null,
     val overview: String? = null,
@@ -278,15 +421,20 @@ data class IdlixSeriesDetail(
     val posterPath: String? = null,
     val backdropPath: String? = null,
     val logoPath: String? = null,
+    @Serializable(with = IdlixBackdropListSerializer::class)
     val backdrops: List<String> = emptyList(),
     val firstAirDate: String? = null,
+    @Serializable(with = FlexibleIntSerializer::class)
     val numberOfSeasons: Int? = null,
+    @Serializable(with = FlexibleIntSerializer::class)
     val numberOfEpisodes: Int? = null,
     @Serializable(with = FlexibleStringSerializer::class)
     val voteAverage: String? = null,
+    @Serializable(with = FlexibleLongSerializer::class)
     val viewCount: Long? = null,
     val country: String? = null,
     val status: String? = null,
+    @Serializable(with = IdlixGenreListSerializer::class)
     val genres: List<IdlixGenre> = emptyList(),
     val seasons: List<IdlixSeason> = emptyList(),
     val cast: List<IdlixCastMember> = emptyList(),

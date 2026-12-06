@@ -561,7 +561,10 @@
     <string name="settings_advanced_section_cache">CACHE</string>
     <string name="settings_idlix_diagnostics_title">IDLIX Diagnostics</string>
     <string name="settings_idlix_diagnostics_row_subtitle">Capture raw IDLIX API responses for debugging (test builds)</string>
-    <string name="settings_idlix_diagnostics_intro">Test build tool. Nothing is called automatically. Tap a button to call the IDLIX API once and show the raw JSON response exactly as received.</string>
+    <string name="settings_idlix_diagnostics_intro">Test build tool. Nothing is called automatically. Tap Fetch All to capture all four endpoints at once and copy the combined result, or use the individual buttons below.</string>
+    <string name="settings_idlix_diagnostics_fetch_all">Fetch All (4 endpoints)</string>
+    <string name="settings_idlix_diagnostics_fetch_all_done">Fetch All done</string>
+    <string name="settings_idlix_diagnostics_no_sample">No sample title found from Homepage or Trending yet.</string>
     <string name="settings_idlix_diagnostics_fetch_home">Fetch getHome (/homepage)</string>
     <string name="settings_idlix_diagnostics_fetch_trending">Fetch getTrending (/search/trending)</string>
     <string name="settings_idlix_diagnostics_fetch_movie_detail">Fetch getMovieDetail (sample)</string>

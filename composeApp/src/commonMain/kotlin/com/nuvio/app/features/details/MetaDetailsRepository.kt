@@ -147,8 +147,16 @@ object MetaDetailsRepository {
             if (IdlixPlaybackRegistry.isKnownContent(id)) {
                 log.w { "IDLIX meta build failed for known IDLIX content — type=$type id=$id" }
                 if (activeRequestKey != requestKey) return@launch
+                // Sebab teknis singkat dari builder ikut ditampilkan supaya
+                // kegagalan berikutnya terbaca, bukan teks generik saja.
+                val failureReason = IdlixMetaBuilder.lastFailureReason
+                val baseMessage = getString(Res.string.details_idlix_load_failed)
                 _uiState.value = MetaDetailsUiState(
-                    errorMessage = getString(Res.string.details_idlix_load_failed),
+                    errorMessage = if (failureReason.isNullOrBlank()) {
+                        baseMessage
+                    } else {
+                        "$baseMessage\n($failureReason)"
+                    },
                 )
                 activeRequestKey = null
                 return@launch
