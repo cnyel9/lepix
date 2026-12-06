@@ -1,41 +1,22 @@
 package com.nuvio.app.features.search
 
 import co.touchlab.kermit.Logger
-import com.nuvio.app.core.i18n.localizedMediaTypeLabel
-import com.nuvio.app.features.addons.AddonCatalog
-import com.nuvio.app.features.addons.AddonExtraProperty
 import com.nuvio.app.features.addons.ManagedAddon
-import com.nuvio.app.features.addons.enabledAddons
-import com.nuvio.app.features.addons.firstEnabledManifestError
-import com.nuvio.app.features.addons.hasPendingEnabledManifests
-import com.nuvio.app.features.servers.ServerCatalog
-import com.nuvio.app.features.servers.ServerMediaKind
-import com.nuvio.app.features.servers.serverMessage
-import com.nuvio.app.features.servers.ServerRepository
-import com.nuvio.app.features.catalog.CATALOG_PAGE_SIZE
-import com.nuvio.app.features.catalog.CatalogPage
 import com.nuvio.app.features.catalog.CatalogTarget
-import com.nuvio.app.features.catalog.buildCatalogUrl
-import com.nuvio.app.features.catalog.fetchCatalogPage
-import com.nuvio.app.features.catalog.mergeCatalogItems
-import com.nuvio.app.features.catalog.nextCatalogPaginationState
-import com.nuvio.app.features.catalog.supportsPagination
-import com.nuvio.app.features.home.HomeCatalogSettingsRepository
 import com.nuvio.app.features.home.HomeCatalogSection
 import com.nuvio.app.features.home.MetaPreview
-import com.nuvio.app.features.home.filterReleasedItems
-import com.nuvio.app.core.poster.withCustomPosterUrls
-import com.nuvio.app.features.watchprogress.CurrentDateProvider
+import com.nuvio.app.features.idlix.IdlixPlaybackRegistry
+import com.nuvio.app.features.idlix.IdlixRepository
+import com.nuvio.app.features.idlix.extractIdlixMetaPreviews
+import com.nuvio.app.features.idlix.toMetaPreview
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.getString
@@ -55,12 +36,6 @@ internal fun resolveDiscoverCatalog(
         ?: sources.firstOrNull { it.key == currentCatalogKey }
         ?: sources.firstOrNull()
 
-private data class DiscoverRequestKey(
-    val sources: List<DiscoverCatalogOption>,
-    val hideUnreleasedContent: Boolean,
-    val hasPendingAddonManifests: Boolean,
-)
-
 object SearchRepository {
     private val log = Logger.withTag("SearchRepository")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -73,7 +48,8 @@ object SearchRepository {
     private var activeDiscoverJob: Job? = null
     private var lastRequestKey: String? = null
     private var discoverSources: List<DiscoverCatalogOption> = emptyList()
-    private var lastDiscoverRequestKey: DiscoverRequestKey? = null
+    private var lastDiscoverRequestKey: String? = null
+    private var discoverCache: List<MetaPreview> = emptyList()
 
     fun search(
         query: String,
@@ -86,68 +62,11 @@ object SearchRepository {
             return
         }
 
-        val enabledAddons = addons.enabledAddons()
-        val hasPendingAddonManifests = enabledAddons.hasPendingEnabledManifests()
-        val addonManifestErrorMessage = enabledAddons.firstEnabledManifestError()
-        val activeAddons = enabledAddons.filter { it.manifest != null }
-        val serverSearches = ServerCatalog.searchTargets()
-        if (activeAddons.isEmpty() && serverSearches.isEmpty()) {
-            activeJob?.cancel()
-            lastRequestKey = null
-            _uiState.value = SearchUiState(
-                isLoading = hasPendingAddonManifests,
-                emptyStateReason = when {
-                    hasPendingAddonManifests -> null
-                    addonManifestErrorMessage != null -> SearchEmptyStateReason.RequestFailed
-                    else -> SearchEmptyStateReason.NoActiveAddons
-                },
-                errorMessage = addonManifestErrorMessage,
-            )
-            return
-        }
-
-        val requests = buildSearchRequests(
-            addons = activeAddons,
-            query = normalizedQuery,
-        )
-        if (requests.isEmpty() && serverSearches.isEmpty()) {
-            activeJob?.cancel()
-            lastRequestKey = null
-            _uiState.value = SearchUiState(
-                isLoading = hasPendingAddonManifests,
-                emptyStateReason = if (hasPendingAddonManifests) null else SearchEmptyStateReason.NoSearchCatalogs,
-            )
-            return
-        }
-
         val requestKey = buildString {
             append(normalizedQuery.lowercase())
             append('|')
-            append(HomeCatalogSettingsRepository.snapshot().hideUnreleasedContent)
-            append('|')
-            append(hasPendingAddonManifests)
-            append('|')
-            append(
-                requests.joinToString(separator = "|") { request ->
-                    "${request.addon.manifestUrl}:${request.type}:${request.catalogId}"
-                },
-            )
-            serverSearches.forEach { ref ->
-                append("|server:${ref.connection.id}:${ref.kind.contentType}:")
-                append(ref.connection.selectedLibraries(ref.kind).joinToString(",") { it.id })
-            }
+            append("idlix")
         }
-        val loaders: List<suspend () -> HomeCatalogSection> =
-            requests.map { request -> suspend { request.toSection(forceRefresh = forceRefresh) } } +
-                serverSearches.map { ref ->
-                    suspend {
-                        ServerCatalog.searchSection(ref, normalizedQuery).also { section ->
-                            require(section.items.isNotEmpty()) {
-                                getString(Res.string.search_error_no_results_for_catalog, section.title)
-                            }
-                        }
-                    }
-                }
         if (canReuseRequestState(forceRefresh, requestKey, lastRequestKey)) return
         lastRequestKey = requestKey
 
@@ -155,69 +74,60 @@ object SearchRepository {
         _uiState.value = SearchUiState(isLoading = true)
 
         activeJob = scope.launch {
-            val resultChannel = Channel<IndexedSearchResult>(Channel.UNLIMITED)
-            val jobs = loaders.mapIndexed { index, load ->
-                launch {
-                    runCatching { load() }
-                        .fold(
-                            onSuccess = { section ->
-                                resultChannel.trySend(
-                                    IndexedSearchResult(
-                                        index = index,
-                                        section = section,
-                                    ),
-                                )
-                            },
-                            onFailure = { error ->
-                                if (error is CancellationException) throw error
-                                resultChannel.trySend(
-                                    IndexedSearchResult(
-                                        index = index,
-                                        error = error,
-                                    ),
-                                )
-                            },
-                        )
-                }
-            }
-            val closeChannelJob = launch {
-                jobs.joinAll()
-                resultChannel.close()
-            }
-            val results = arrayOfNulls<IndexedSearchResult>(loaders.size)
-
             try {
-                for (result in resultChannel) {
-                    results[result.index] = result
-                    val sections = results.orderedSections()
-                    if (sections.isNotEmpty()) {
-                        _uiState.value = SearchUiState(
-                            isLoading = true,
-                            sections = sections,
-                        )
-                    }
+                val parsed = IdlixRepository.parseTargetQuery(normalizedQuery)
+                IdlixPlaybackRegistry.pendingTargetSeason = parsed.season
+                IdlixPlaybackRegistry.pendingTargetEpisode = parsed.episode
+
+                val previews = IdlixRepository.search(parsed.title.ifBlank { normalizedQuery })
+                    .mapNotNull { item -> item.toMetaPreview() }
+
+                val sections = mutableListOf<HomeCatalogSection>()
+                listOf("movie" to "Film", "series" to "Series").forEach { (type, title) ->
+                    val items = previews.filter { item -> item.type == type }
+                    if (items.isEmpty()) return@forEach
+                    sections += HomeCatalogSection(
+                        key = "idlix:search:$type:${normalizedQuery.lowercase()}",
+                        title = title,
+                        subtitle = "IDLIX",
+                        addonName = "IDLIX",
+                        target = CatalogTarget.Idlix(
+                            rowId = "search",
+                            contentType = type,
+                        ),
+                        items = items,
+                        availableItemCount = items.size,
+                        hasMore = false,
+                    )
+                    // Penerbitan progresif: section yang sudah jadi tampil
+                    // lebih dulu selagi section berikutnya disusun.
+                    _uiState.value = SearchUiState(
+                        isLoading = true,
+                        sections = sections.toList(),
+                    )
                 }
-            } finally {
-                closeChannelJob.cancel()
-                resultChannel.close()
+
+                _uiState.value = SearchUiState(
+                    isLoading = false,
+                    sections = sections.toList(),
+                    emptyStateReason = if (sections.isEmpty()) {
+                        SearchEmptyStateReason.NoResults
+                    } else {
+                        null
+                    },
+                    errorMessage = null,
+                )
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                log.e(error) { "IDLIX search failed query=$normalizedQuery" }
+                _uiState.value = SearchUiState(
+                    isLoading = false,
+                    sections = emptyList(),
+                    emptyStateReason = SearchEmptyStateReason.RequestFailed,
+                    errorMessage = error.message,
+                )
             }
-
-            val completedResults = results.filterNotNull()
-            val sections = results.orderedSections()
-            val firstFailure = completedResults.firstNotNullOfOrNull { result -> result.error?.let { it.serverMessage() ?: it.message } }
-            val allFailed = completedResults.isNotEmpty() && completedResults.all { it.error != null }
-
-            _uiState.value = SearchUiState(
-                isLoading = sections.isEmpty() && hasPendingAddonManifests,
-                sections = sections,
-                emptyStateReason = when {
-                    sections.isNotEmpty() -> null
-                    hasPendingAddonManifests -> null
-                    allFailed -> SearchEmptyStateReason.RequestFailed
-                    else -> SearchEmptyStateReason.NoResults
-                },
-                errorMessage = if (allFailed) firstFailure else null,
-            )
         }
     }
 
@@ -233,6 +143,7 @@ object SearchRepository {
         lastRequestKey = null
         discoverSources = emptyList()
         lastDiscoverRequestKey = null
+        discoverCache = emptyList()
         _uiState.value = SearchUiState()
         _discoverUiState.value = DiscoverUiState()
     }
@@ -241,163 +152,160 @@ object SearchRepository {
         addons: List<ManagedAddon>,
         forceRefresh: Boolean = false,
     ) {
-        val enabledAddons = addons.enabledAddons()
-        val hasPendingAddonManifests = enabledAddons.hasPendingEnabledManifests()
-        val addonManifestErrorMessage = enabledAddons.firstEnabledManifestError()
-        val activeAddons = enabledAddons.filter { it.manifest != null }
-        val serverLibraries = ServerCatalog.titleLibraries()
-        if (activeAddons.isEmpty() && serverLibraries.isEmpty()) {
-            activeDiscoverJob?.cancel()
-            discoverSources = emptyList()
-            lastDiscoverRequestKey = null
-            log.d { "Discover refresh aborted: no active addons" }
-            _discoverUiState.value = DiscoverUiState(
-                isLoading = hasPendingAddonManifests,
-                emptyStateReason = when {
-                    hasPendingAddonManifests -> null
-                    addonManifestErrorMessage != null -> DiscoverEmptyStateReason.RequestFailed
-                    else -> DiscoverEmptyStateReason.NoActiveAddons
-                },
-                errorMessage = addonManifestErrorMessage,
-            )
-            return
-        }
-
-        val sources = buildDiscoverSources(activeAddons) + serverLibraries.filter { it.library.kind != ServerMediaKind.MIXED }.map { ref ->
-            DiscoverCatalogOption(
-                key = ref.target.let { "server:${it.connectionId}:${it.libraryId}" },
-                addonName = ServerRepository.sourceLabel(ref.connection),
-                manifestUrl = "",
-                type = ref.library.kind.contentType,
-                catalogId = ref.library.id,
-                catalogName = ref.title,
-                supportsPagination = true,
-                server = ref.target,
-            )
-        }
-        val current = _discoverUiState.value
-        val hideUnreleasedContent = HomeCatalogSettingsRepository.snapshot().hideUnreleasedContent
-        val requestKey = DiscoverRequestKey(
-            sources = sources,
-            hideUnreleasedContent = hideUnreleasedContent,
-            hasPendingAddonManifests = hasPendingAddonManifests,
-        )
+        val requestKey = "idlix:trending"
         if (canReuseRequestState(forceRefresh, requestKey, lastDiscoverRequestKey)) {
+            val current = _discoverUiState.value
             log.d {
                 "Reusing discover state type=${current.selectedType} catalog=${current.selectedCatalogKey} " +
                     "genre=${current.selectedGenre ?: "<all>"} items=${current.items.size} nextSkip=${current.nextSkip}"
             }
             return
         }
-
-        discoverSources = sources
         lastDiscoverRequestKey = requestKey
-        if (sources.isEmpty()) {
-            activeDiscoverJob?.cancel()
-            log.d { "Discover refresh found no compatible discover catalogs" }
-            _discoverUiState.value = DiscoverUiState(
-                isLoading = hasPendingAddonManifests,
-                emptyStateReason = if (hasPendingAddonManifests) null else DiscoverEmptyStateReason.NoDiscoverCatalogs,
-            )
-            return
-        }
 
-        val preferredCatalogKey = DiscoverSelectionStorage.loadCatalogKey()
-            ?.trim()
-            ?.takeIf { it.isNotEmpty() }
-        val selectedCatalog = requireNotNull(
-            resolveDiscoverCatalog(
-                sources = sources,
-                preferredCatalogKey = preferredCatalogKey,
-                currentCatalogKey = current.selectedCatalogKey,
-            ),
-        )
-        val typeOptions = sources.map { it.type }.distinct()
-        val selectedType = selectedCatalog.type
-        val catalogOptions = sources.filter { it.type == selectedType }
-        val selectedGenre = selectedCatalog.resolveGenreSelection(current.selectedGenre)
-
-        _discoverUiState.value = DiscoverUiState(
-            typeOptions = typeOptions,
-            selectedType = selectedType,
-            catalogOptions = catalogOptions,
-            selectedCatalogKey = selectedCatalog.key,
-            selectedGenre = selectedGenre,
-            items = emptyList(),
-            isLoading = false,
-            nextSkip = null,
+        activeDiscoverJob?.cancel()
+        val current = _discoverUiState.value
+        _discoverUiState.value = current.copy(
+            isLoading = true,
             emptyStateReason = null,
             errorMessage = null,
         )
 
-        log.d {
-            "Discover refresh prepared type=$selectedType catalog=${selectedCatalog.key} " +
-                "genre=${selectedGenre ?: "<all>"} sources=${sources.size}"
-        }
+        activeDiscoverJob = scope.launch {
+            try {
+                val trending = extractIdlixMetaPreviews(IdlixRepository.getTrending(), 120)
+                discoverCache = trending
 
-        loadDiscoverFeed(
-            reset = true,
-            forceRefresh = forceRefresh,
-        )
+                val genreOptions = trending
+                    .flatMap { item -> item.genres }
+                    .map { genre -> genre.trim() }
+                    .filter { genre -> genre.isNotEmpty() }
+                    .distinct()
+                    .sorted()
+                val option = DiscoverCatalogOption(
+                    key = "idlix:trending",
+                    addonName = "IDLIX",
+                    manifestUrl = "",
+                    type = "all",
+                    catalogId = "trending",
+                    catalogName = "Trending",
+                    genreOptions = genreOptions,
+                    genreRequired = false,
+                    supportsPagination = false,
+                )
+                discoverSources = listOf(option)
+
+                val typeOptions = listOf("all") + trending
+                    .map { item -> item.type }
+                    .distinct()
+                    .sortedBy { type -> type.typeSortKey() }
+                val selectedType = current.selectedType
+                    ?.takeIf { type -> typeOptions.contains(type) }
+                    ?: "all"
+                val selectedGenre = option.resolveGenreSelection(current.selectedGenre)
+                val items = filteredDiscoverItems(
+                    selectedType = selectedType,
+                    selectedGenre = selectedGenre,
+                )
+
+                _discoverUiState.value = DiscoverUiState(
+                    typeOptions = typeOptions,
+                    selectedType = selectedType,
+                    catalogOptions = discoverSources,
+                    selectedCatalogKey = option.key,
+                    selectedGenre = selectedGenre,
+                    items = items,
+                    isLoading = false,
+                    nextSkip = null,
+                    emptyStateReason = if (items.isEmpty()) {
+                        DiscoverEmptyStateReason.NoResults
+                    } else {
+                        null
+                    },
+                    errorMessage = null,
+                )
+                DiscoverSelectionStorage.saveCatalogKey(option.key)
+                log.d { "Discover trending loaded items=${trending.size} genres=${genreOptions.size}" }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                log.e(error) { "IDLIX discover trending failed" }
+                val latest = _discoverUiState.value
+                _discoverUiState.value = latest.copy(
+                    items = emptyList(),
+                    isLoading = false,
+                    nextSkip = null,
+                    emptyStateReason = DiscoverEmptyStateReason.RequestFailed,
+                    errorMessage = error.message
+                        ?: getString(Res.string.discover_empty_load_failed_message),
+                )
+            }
+        }
     }
 
     fun selectDiscoverType(type: String) {
         val current = _discoverUiState.value
         if (current.selectedType == type) return
 
-        val catalogOptions = discoverSources.filter { it.type == type }
-        val selectedCatalog = catalogOptions.firstOrNull() ?: run {
+        val selectedCatalog = discoverSources.firstOrNull() ?: current.selectedCatalog ?: run {
             _discoverUiState.value = current.copy(
                 selectedType = type,
-                catalogOptions = emptyList(),
-                selectedCatalogKey = null,
                 selectedGenre = null,
-                items = emptyList(),
+                items = filteredDiscoverItems(selectedType = type, selectedGenre = null),
                 isLoading = false,
                 nextSkip = null,
-                emptyStateReason = DiscoverEmptyStateReason.NoDiscoverCatalogs,
+                emptyStateReason = if (discoverCache.isEmpty()) {
+                    DiscoverEmptyStateReason.NoResults
+                } else {
+                    null
+                },
                 errorMessage = null,
             )
             return
         }
 
+        val selectedGenre = selectedCatalog.resolveGenreSelection(null)
+        val items = filteredDiscoverItems(
+            selectedType = type,
+            selectedGenre = selectedGenre,
+        )
         _discoverUiState.value = current.copy(
             selectedType = type,
-            catalogOptions = catalogOptions,
+            catalogOptions = discoverSources,
             selectedCatalogKey = selectedCatalog.key,
-            selectedGenre = selectedCatalog.resolveGenreSelection(null),
-            items = emptyList(),
+            selectedGenre = selectedGenre,
+            items = items,
             isLoading = false,
             nextSkip = null,
-            emptyStateReason = null,
+            emptyStateReason = if (items.isEmpty()) DiscoverEmptyStateReason.NoResults else null,
             errorMessage = null,
         )
         DiscoverSelectionStorage.saveCatalogKey(selectedCatalog.key)
-        loadDiscoverFeed(
-            reset = true,
-            forceRefresh = false,
-        )
     }
 
     fun selectDiscoverCatalog(catalogKey: String) {
         val current = _discoverUiState.value
         if (current.selectedCatalogKey == catalogKey) return
 
-        val selectedCatalog = current.catalogOptions.firstOrNull { it.key == catalogKey } ?: return
+        val selectedCatalog = discoverSources.firstOrNull { it.key == catalogKey }
+            ?: current.catalogOptions.firstOrNull { it.key == catalogKey }
+            ?: return
+        val selectedGenre = selectedCatalog.resolveGenreSelection(null)
+        val items = filteredDiscoverItems(
+            selectedType = current.selectedType,
+            selectedGenre = selectedGenre,
+        )
         _discoverUiState.value = current.copy(
+            catalogOptions = discoverSources.ifEmpty { current.catalogOptions },
             selectedCatalogKey = selectedCatalog.key,
-            selectedGenre = selectedCatalog.resolveGenreSelection(null),
-            items = emptyList(),
+            selectedGenre = selectedGenre,
+            items = items,
             isLoading = false,
             nextSkip = null,
-            emptyStateReason = null,
+            emptyStateReason = if (items.isEmpty()) DiscoverEmptyStateReason.NoResults else null,
             errorMessage = null,
         )
         DiscoverSelectionStorage.saveCatalogKey(selectedCatalog.key)
-        loadDiscoverFeed(
-            reset = true,
-            forceRefresh = false,
-        )
     }
 
     fun selectDiscoverGenre(genre: String?) {
@@ -406,277 +314,39 @@ object SearchRepository {
         val normalizedGenre = selectedCatalog.resolveGenreSelection(genre)
         if (current.selectedGenre == normalizedGenre) return
 
+        val items = filteredDiscoverItems(
+            selectedType = current.selectedType,
+            selectedGenre = normalizedGenre,
+        )
         _discoverUiState.value = current.copy(
             selectedGenre = normalizedGenre,
-            items = emptyList(),
+            items = items,
             isLoading = false,
             nextSkip = null,
-            emptyStateReason = null,
+            emptyStateReason = if (items.isEmpty()) DiscoverEmptyStateReason.NoResults else null,
             errorMessage = null,
-        )
-        loadDiscoverFeed(
-            reset = true,
-            forceRefresh = false,
         )
     }
 
     fun loadMoreDiscover() {
         val current = _discoverUiState.value
+        // Trending IDLIX dimuat sekali penuh ke cache lokal dan nextSkip
+        // selalu null, jadi tidak ada halaman lanjutan yang dimuat.
         if (current.isLoading || current.nextSkip == null) return
-        loadDiscoverFeed(
-            reset = false,
-            forceRefresh = false,
-        )
     }
 
-    private fun buildSearchRequests(
-        addons: List<ManagedAddon>,
-        query: String,
-    ): List<SearchCatalogRequest> =
-        addons.mapNotNull { addon ->
-            val manifest = addon.manifest ?: return@mapNotNull null
-            addon to manifest
-        }.flatMap { (addon, manifest) ->
-            manifest.catalogs
-                .filter { catalog -> catalog.supportsSearch() }
-                .map { catalog ->
-                    SearchCatalogRequest(
-                        addon = addon,
-                        catalogId = catalog.id,
-                        catalogName = catalog.name,
-                        type = catalog.type,
-                        query = query,
-                        supportsPagination = catalog.supportsPagination(),
-                    )
-                }
-        }
-
-    private fun buildDiscoverSources(addons: List<ManagedAddon>): List<DiscoverCatalogOption> =
-        addons.mapNotNull { addon ->
-            val manifest = addon.manifest ?: return@mapNotNull null
-            addon to manifest
-        }.flatMap { (addon, manifest) ->
-            manifest.catalogs
-                .filter { catalog -> catalog.supportsDiscover() }
-                .map { catalog ->
-                    val genreExtra = catalog.genreExtra()
-                    DiscoverCatalogOption(
-                        key = "${manifest.id}:${catalog.type}:${catalog.id}",
-                        addonName = addon.displayTitle,
-                        manifestUrl = addon.manifestUrl,
-                        type = catalog.type,
-                        catalogId = catalog.id,
-                        catalogName = catalog.name,
-                        genreOptions = genreExtra?.options.orEmpty(),
-                        genreRequired = genreExtra?.isRequired == true,
-                        supportsPagination = catalog.supportsPagination(),
-                    )
-                }
-        }
-
-    private suspend fun SearchCatalogRequest.toSection(forceRefresh: Boolean): HomeCatalogSection {
-        val manifest = requireNotNull(addon.manifest)
-        val page = fetchCatalogPage(
-            manifestUrl = manifest.transportUrl,
-            type = type,
-            catalogId = catalogId,
-            search = query,
-            forceRefresh = forceRefresh,
-        ).withUnreleasedFilter()
-        val posterPattern = com.nuvio.app.core.poster.CustomPosterUrlRepository.let {
-            it.ensureLoaded()
-            it.patternForScreen(com.nuvio.app.core.poster.CustomPosterScreen.SEARCH)
-        }
-        val items = page.items.withCustomPosterUrls(posterPattern)
-        require(items.isNotEmpty()) {
-            getString(Res.string.search_error_no_results_for_catalog, catalogName)
-        }
-
-        return HomeCatalogSection(
-            key = "${manifest.id}:search:$type:$catalogId:${query.lowercase()}",
-            title = getString(Res.string.discover_catalog_context, catalogName, type.displayLabel()),
-            subtitle = addon.displayTitle,
-            addonName = addon.displayTitle,
-            target = CatalogTarget.Addon(
-                manifestUrl = manifest.transportUrl,
-                contentType = type,
-                catalogId = catalogId,
-                supportsPagination = supportsPagination,
-            ),
-            items = items,
-            availableItemCount = page.rawItemCount,
-            hasMore = supportsPagination && page.nextSkip != null,
-        )
-    }
-
-    private fun loadDiscoverFeed(
-        reset: Boolean,
-        forceRefresh: Boolean,
-    ) {
-        activeDiscoverJob?.cancel()
-        val current = _discoverUiState.value
-        val selectedCatalog = current.selectedCatalog ?: return
-        val requestedSkip = if (reset) 0 else current.nextSkip ?: return
-        val requestUrl = if (selectedCatalog.server != null) {
-            selectedCatalog.key
-        } else {
-            buildCatalogUrl(
-                manifestUrl = selectedCatalog.manifestUrl,
-                type = selectedCatalog.type,
-                catalogId = selectedCatalog.catalogId,
-                genre = current.selectedGenre,
-                search = null,
-                skip = requestedSkip.takeIf { it > 0 },
-            )
-        }
-
-        log.d {
-            "Discover request reset=$reset addon=${selectedCatalog.addonName} type=${selectedCatalog.type} " +
-                "catalogId=${selectedCatalog.catalogId} catalogKey=${selectedCatalog.key} " +
-                "genre=${current.selectedGenre ?: "<all>"} skip=$requestedSkip url=$requestUrl"
-        }
-
-        _discoverUiState.value = current.copy(
-            isLoading = true,
-            items = if (reset) emptyList() else current.items,
-            nextSkip = if (reset) null else current.nextSkip,
-            consecutiveDuplicatePages = if (reset) 0 else current.consecutiveDuplicatePages,
-            emptyStateReason = null,
-            errorMessage = null,
-        )
-
-        activeDiscoverJob = scope.launch {
-            runCatching {
-                val server = selectedCatalog.server
-                if (server != null) {
-                    ServerCatalog.page(server, skip = requestedSkip)
-                } else {
-                    fetchCatalogPage(
-                        manifestUrl = selectedCatalog.manifestUrl,
-                        type = selectedCatalog.type,
-                        catalogId = selectedCatalog.catalogId,
-                        genre = current.selectedGenre,
-                        skip = requestedSkip.takeIf { it > 0 },
-                        forceRefresh = forceRefresh,
-                    )
-                }.withUnreleasedFilter()
-            }.fold(
-                onSuccess = { page ->
-                    val latest = _discoverUiState.value
-                    if (latest.selectedCatalogKey != selectedCatalog.key || latest.selectedGenre != current.selectedGenre) {
-                        return@fold
-                    }
-                    val mergedItems = if (reset) {
-                        page.items
-                    } else {
-                        mergeCatalogItems(latest.items, page.items)
-                    }.let { items ->
-                        val pattern = com.nuvio.app.core.poster.CustomPosterUrlRepository.let { repo ->
-                            repo.ensureLoaded()
-                            repo.patternForScreen(com.nuvio.app.core.poster.CustomPosterScreen.SEARCH)
-                        }
-                        items.withCustomPosterUrls(pattern)
-                    }
-                    val supportsPagination = selectedCatalog.supportsPagination || page.rawItemCount >= CATALOG_PAGE_SIZE
-                    val loadedNewItems = reset || mergedItems.size > latest.items.size
-                    val paginationState = nextCatalogPaginationState(
-                        supportsPagination = supportsPagination,
-                        requestedSkip = requestedSkip,
-                        page = page,
-                        loadedNewItems = loadedNewItems,
-                        consecutiveDuplicatePages = if (reset) 0 else latest.consecutiveDuplicatePages,
-                    )
-                    log.d {
-                        "Discover response catalogKey=${selectedCatalog.key} returned=${page.items.size} " +
-                            "merged=${mergedItems.size} rawItemCount=${page.rawItemCount} nextSkip=${page.nextSkip} " +
-                            "sample=${page.items.previewNames()}"
-                    }
-                    _discoverUiState.value = latest.copy(
-                        items = mergedItems,
-                        isLoading = false,
-                        nextSkip = paginationState.nextSkip,
-                        consecutiveDuplicatePages = paginationState.consecutiveDuplicatePages,
-                        emptyStateReason = if (mergedItems.isEmpty()) DiscoverEmptyStateReason.NoResults else null,
-                        errorMessage = null,
-                    )
-                },
-                onFailure = { error ->
-                    if (error is CancellationException) {
-                        log.d {
-                            "Discover request cancelled catalogKey=${selectedCatalog.key} addon=${selectedCatalog.addonName} " +
-                                "type=${selectedCatalog.type} catalogId=${selectedCatalog.catalogId} " +
-                                "genre=${current.selectedGenre ?: "<all>"} skip=$requestedSkip"
-                        }
-                        return@fold
-                    }
-
-                    val latest = _discoverUiState.value
-                    if (latest.selectedCatalogKey != selectedCatalog.key || latest.selectedGenre != current.selectedGenre) {
-                        return@fold
-                    }
-                    log.e(error) {
-                        "Discover request failed catalogKey=${selectedCatalog.key} addon=${selectedCatalog.addonName} " +
-                            "type=${selectedCatalog.type} catalogId=${selectedCatalog.catalogId} " +
-                            "genre=${current.selectedGenre ?: "<all>"} skip=$requestedSkip url=$requestUrl"
-                    }
-                    _discoverUiState.value = latest.copy(
-                        items = if (reset) emptyList() else latest.items,
-                        isLoading = false,
-                        nextSkip = null,
-                        emptyStateReason = DiscoverEmptyStateReason.RequestFailed,
-                        errorMessage = error.message ?: getString(Res.string.discover_empty_load_failed_message),
-                    )
-                },
-            )
-        }
-    }
+    private fun filteredDiscoverItems(
+        selectedType: String?,
+        selectedGenre: String?,
+    ): List<MetaPreview> =
+        discoverCache
+            .filter { item ->
+                selectedType == null || selectedType == "all" || item.type == selectedType
+            }
+            .filter { item ->
+                selectedGenre == null || item.genres.contains(selectedGenre)
+            }
 }
-
-private data class IndexedSearchResult(
-    val index: Int,
-    val section: HomeCatalogSection? = null,
-    val error: Throwable? = null,
-)
-
-private fun Array<IndexedSearchResult?>.orderedSections(): List<HomeCatalogSection> =
-    mapNotNull { result -> result?.section }
-
-private fun CatalogPage.withUnreleasedFilter(): CatalogPage {
-    if (!HomeCatalogSettingsRepository.snapshot().hideUnreleasedContent) return this
-    val filteredItems = items.filterReleasedItems(CurrentDateProvider.todayIsoDate())
-    return if (filteredItems.size == items.size) this else copy(items = filteredItems)
-}
-
-private data class SearchCatalogRequest(
-    val addon: ManagedAddon,
-    val catalogId: String,
-    val catalogName: String,
-    val type: String,
-    val query: String,
-    val supportsPagination: Boolean,
-)
-
-private fun AddonCatalog.supportsSearch(): Boolean =
-    extra.any { property -> property.name == "search" } &&
-        extra.none { property -> property.isRequired && property.name != "search" }
-
-private fun AddonCatalog.supportsDiscover(): Boolean {
-    if (extra.any { property -> property.name == "search" && property.isRequired }) {
-        return false
-    }
-
-    return extra.none { property ->
-        when (property.name) {
-            "genre" -> property.isRequired && property.options.isEmpty()
-            "skip" -> false
-            "search" -> false
-            else -> property.isRequired
-        }
-    }
-}
-
-private fun AddonCatalog.genreExtra(): AddonExtraProperty? =
-    extra.firstOrNull { property -> property.name == "genre" }
 
 private fun DiscoverCatalogOption.resolveGenreSelection(requestedGenre: String?): String? =
     when {
@@ -685,16 +355,6 @@ private fun DiscoverCatalogOption.resolveGenreSelection(requestedGenre: String?)
         genreRequired -> genreOptions.firstOrNull()
         else -> null
     }
-
-private fun List<MetaPreview>.previewNames(limit: Int = 5): String {
-    if (isEmpty()) return "[]"
-    return take(limit).joinToString(prefix = "[", postfix = if (size > limit) ", ...]" else "]") { item ->
-        item.name
-    }
-}
-
-private fun String.displayLabel(): String =
-    localizedMediaTypeLabel(this)
 
 private fun String.typeSortKey(): String =
     when (lowercase()) {

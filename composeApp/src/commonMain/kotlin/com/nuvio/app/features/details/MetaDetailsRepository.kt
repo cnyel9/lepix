@@ -9,6 +9,7 @@ import com.nuvio.app.features.addons.fetchAddonResponseText
 import com.nuvio.app.core.poster.withCustomPosterUrls
 import com.nuvio.app.features.addons.supportsResource
 import com.nuvio.app.features.home.HomeCatalogSettingsRepository
+import com.nuvio.app.features.idlix.IdlixMetaBuilder
 import com.nuvio.app.features.home.filterReleasedItems
 import com.nuvio.app.features.mdblist.MdbListMetadataService
 import com.nuvio.app.features.mdblist.MdbListSettingsRepository
@@ -125,6 +126,19 @@ object MetaDetailsRepository {
         _uiState.value = MetaDetailsUiState(isLoading = true)
 
         scope.launch {
+            // Jalur IDLIX: hasil builder langsung dipakai, melewati parser
+            // addon, enrichment TMDB, dan MDBList. Cache bawaan tetap diisi
+            // dan withUnreleasedFilter (poster kustom plus filter rilis)
+            // diterapkan sama seperti jalur publish biasa.
+            val idlixMeta = IdlixMetaBuilder.buildMeta(type = type, key = id)
+            if (idlixMeta != null) {
+                if (activeRequestKey != requestKey) return@launch
+                cachedMetaByRequestKey[requestKey] = CachedMetaEntry(baseMeta = idlixMeta)
+                _uiState.value = MetaDetailsUiState(meta = idlixMeta.withUnreleasedFilter())
+                activeRequestKey = requestKey
+                return@launch
+            }
+
             val metaLookupId = resolveMetaLookupId(itemId = id, itemType = type)
             val manifests = findReadyMetaManifests(type = type, id = metaLookupId)
 
@@ -209,6 +223,17 @@ object MetaDetailsRepository {
     suspend fun fetch(type: String, id: String, cacheResult: Boolean = true): MetaDetails? {
         val requestKey = "$type:$id"
         cachedMetaByRequestKey[requestKey]?.let { return it.baseMeta }
+
+        // Jalur IDLIX lebih dulu: hasil builder langsung dikembalikan dan
+        // dicache sebagai baseMeta, sama seperti hasil parse addon. Bila
+        // builder null, jalur lama (server, addon, TMDB) berjalan biasa.
+        IdlixMetaBuilder.buildMeta(type = type, key = id)?.let { idlixMeta ->
+            if (cacheResult) {
+                cachedMetaByRequestKey[requestKey] = CachedMetaEntry(baseMeta = idlixMeta)
+            }
+            return idlixMeta
+        }
+
         ServerItemRef.parse(id)?.let { ref ->
             return runCatching { ServerCatalog.details(ref).meta }
                 .onFailure { if (it is CancellationException) throw it }

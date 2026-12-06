@@ -5,6 +5,7 @@ import com.nuvio.app.features.addons.AddonRepository
 import com.nuvio.app.features.addons.enabledAddons
 import com.nuvio.app.features.catalog.CatalogTarget
 import com.nuvio.app.features.catalog.fetchCatalogPage
+import com.nuvio.app.features.catalog.fetchIdlixCatalogPage
 import com.nuvio.app.core.poster.CustomPosterUrlRepository
 import com.nuvio.app.core.poster.reapplyCustomPosterUrls
 import com.nuvio.app.core.poster.withCustomPosterUrls
@@ -259,6 +260,7 @@ object HomeRepository {
     }
 
     private suspend fun HomeCatalogDefinition.toSection(forceRefresh: Boolean): HomeCatalogSection {
+        if (manifestUrl == "idlix://local") return toIdlixSection(forceRefresh)
         serverConnectionId?.let { connectionId -> return toServerSection(connectionId) }
         CustomPosterUrlRepository.ensureLoaded()
         val pattern = CustomPosterUrlRepository.patternForScreen(com.nuvio.app.core.poster.CustomPosterScreen.HOME)
@@ -301,6 +303,36 @@ object HomeRepository {
                 manifestUrl = manifestUrl,
                 contentType = type,
                 catalogId = catalogId,
+                supportsPagination = supportsPagination,
+            ),
+            items = items,
+            availableItemCount = page.rawItemCount,
+            hasMore = supportsPagination && page.nextSkip != null,
+        )
+    }
+
+    private suspend fun HomeCatalogDefinition.toIdlixSection(forceRefresh: Boolean): HomeCatalogSection {
+        CustomPosterUrlRepository.ensureLoaded()
+        val pattern = CustomPosterUrlRepository.patternForScreen(com.nuvio.app.core.poster.CustomPosterScreen.HOME)
+        val page = fetchIdlixCatalogPage(
+            rowId = catalogId,
+            type = type,
+            maxItems = HOME_CATALOG_PREVIEW_FETCH_LIMIT,
+            forceRefresh = forceRefresh,
+        )
+        val items = if (pattern.isNotBlank()) {
+            page.items.withCustomPosterUrls(pattern)
+        } else {
+            page.items
+        }
+        return HomeCatalogSection(
+            key = key,
+            title = defaultTitle,
+            subtitle = addonName,
+            addonName = addonName,
+            target = CatalogTarget.Idlix(
+                rowId = catalogId,
+                contentType = type,
                 supportsPagination = supportsPagination,
             ),
             items = items,

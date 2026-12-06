@@ -112,6 +112,7 @@ internal fun AppGate(
         NetworkStatusRepository.ensureStarted()
         MemberAccessRepository.ensureStarted()
         ProfileRepository.loadCachedProfiles()
+        ProfileRepository.ensureDefaultProfile()
         AvatarRepository.fetchAvatars()
     }
 
@@ -334,6 +335,9 @@ internal fun AppGate(
             is AuthState.Authenticated -> {
                 val authenticatedState = authState as AuthState.Authenticated
                 ProfileRepository.ensureLoaded(authenticatedState.userId)
+                if (ProfileRepository.state.value.profiles.isEmpty()) {
+                    ProfileRepository.ensureDefaultProfile()
+                }
                 if (gateScreen == AppGateScreen.Loading.name || gateScreen == AppGateScreen.Auth.name) {
                     enterProfileGate(ProfileRepository.state.value.profiles, syncOnEnter = true)
                 }

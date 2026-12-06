@@ -28,7 +28,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.core.auth.AuthRepository
 import com.nuvio.app.core.auth.AuthState
 import com.nuvio.app.core.build.AppFeaturePolicy
-import com.nuvio.app.core.ui.NuvioPrimaryButton
 import com.nuvio.app.core.ui.NuvioStatusModal
 import com.nuvio.app.core.ui.NuvioSurfaceCard
 import com.nuvio.app.core.ui.NuvioTokens
@@ -44,9 +43,6 @@ import nuvio.composeapp.generated.resources.settings_account_delete_confirm_mess
 import nuvio.composeapp.generated.resources.settings_account_delete_confirm_title
 import nuvio.composeapp.generated.resources.settings_account_email
 import nuvio.composeapp.generated.resources.settings_account_not_signed_in
-import nuvio.composeapp.generated.resources.settings_account_sign_out
-import nuvio.composeapp.generated.resources.settings_account_sign_out_confirm_message
-import nuvio.composeapp.generated.resources.settings_account_sign_out_confirm_title
 import nuvio.composeapp.generated.resources.settings_account_status
 import nuvio.composeapp.generated.resources.settings_account_status_anonymous
 import nuvio.composeapp.generated.resources.settings_account_status_signed_in
@@ -66,7 +62,6 @@ private fun AccountSettingsBody(
 ) {
     val authState by AuthRepository.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    var showSignOutConfirm by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var isDeletingAccount by remember { mutableStateOf(false) }
     var deleteErrorMessage by remember { mutableStateOf<String?>(null) }
@@ -112,10 +107,7 @@ private fun AccountSettingsBody(
             }
         }
 
-        NuvioPrimaryButton(
-            text = stringResource(Res.string.settings_account_sign_out),
-            onClick = { showSignOutConfirm = true },
-        )
+        // LePix lokal murni: tidak ada Sign Out, Switch Profile, atau Add Profile.
 
         if (canDeleteAccount) {
             DeleteAccountCard(
@@ -127,19 +119,6 @@ private fun AccountSettingsBody(
             )
         }
     }
-
-    NuvioStatusModal(
-        title = stringResource(Res.string.settings_account_sign_out_confirm_title),
-        message = stringResource(Res.string.settings_account_sign_out_confirm_message),
-        isVisible = showSignOutConfirm,
-        confirmText = stringResource(Res.string.settings_account_sign_out),
-        dismissText = stringResource(Res.string.action_cancel),
-        onConfirm = {
-            showSignOutConfirm = false
-            scope.launch { AuthRepository.signOut() }
-        },
-        onDismiss = { showSignOutConfirm = false },
-    )
 
     NuvioStatusModal(
         title = stringResource(Res.string.settings_account_delete_confirm_title),

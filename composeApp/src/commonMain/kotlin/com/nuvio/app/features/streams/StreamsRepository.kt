@@ -8,6 +8,8 @@ import com.nuvio.app.features.debrid.DirectDebridStreamPreparer
 import com.nuvio.app.features.debrid.DebridSettingsRepository
 import com.nuvio.app.features.debrid.DebridStreamPresentation
 import com.nuvio.app.features.details.MetaDetailsRepository
+import com.nuvio.app.features.idlix.IDLIX_STREAM_ADDON_ID
+import com.nuvio.app.features.idlix.IDLIX_STREAM_ADDON_NAME
 import com.nuvio.app.features.player.PlayerSettingsRepository
 import com.nuvio.app.features.plugins.PluginRepository
 import com.nuvio.app.features.profiles.ProfileRepository
@@ -173,7 +175,8 @@ object StreamsRepository {
             groupByRepository = pluginUiState.groupStreamsByRepository,
         )
 
-        if (installedAddons.isEmpty() && pluginProviderGroups.isEmpty() && serverSources.isEmpty()) {
+        // Untuk request non native server gerbang ini tidak memutus: IDLIX selalu tersedia.
+        if (installedAddons.isEmpty() && pluginProviderGroups.isEmpty() && serverSources.isEmpty() && isNativeServerRequest) {
             _uiState.value = StreamsUiState(
                 requestToken = requestToken,
                 isAnyLoading = false,
@@ -197,7 +200,8 @@ object StreamsRepository {
 
         log.d { "Found ${streamAddons.size} addons for stream type=$type id=$videoId" }
 
-        if (streamAddons.isEmpty() && pluginProviderGroups.isEmpty() && serverSources.isEmpty()) {
+        // Sama seperti gerbang pertama: IDLIX selalu tersedia untuk request non native server.
+        if (streamAddons.isEmpty() && pluginProviderGroups.isEmpty() && serverSources.isEmpty() && isNativeServerRequest) {
             _uiState.value = StreamsUiState(
                 requestToken = requestToken,
                 isAnyLoading = false,
@@ -218,6 +222,18 @@ object StreamsRepository {
             pluginProviderGroups = pluginProviderGroups,
         )
         val installedAddonOrder = streamAddons.map { it.addonName }
+        val idlixPlaceholderGroups = if (isNativeServerRequest) {
+            emptyList()
+        } else {
+            listOf(
+                AddonStreamGroup(
+                    addonName = IDLIX_STREAM_ADDON_NAME,
+                    addonId = IDLIX_STREAM_ADDON_ID,
+                    streams = emptyList(),
+                    isLoading = true,
+                ),
+            )
+        }
         val initialGroups = StreamAutoPlaySelector.orderAddonStreams(streamAddons.map { addon ->
             AddonStreamGroup(
                 addonName = addon.addonName,
@@ -232,7 +248,7 @@ object StreamsRepository {
                 streams = emptyList(),
                 isLoading = true,
             )
-        } + serverSources.map { it.loadingGroup() }, installedAddonOrder, preferredGroupIds)
+        } + serverSources.map { it.loadingGroup() } + idlixPlaceholderGroups, installedAddonOrder, preferredGroupIds)
         val isInitiallyLoading = initialGroups.any { it.isLoading }
         _uiState.value = StreamsUiState(
             requestToken = requestToken,

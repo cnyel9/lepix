@@ -1,5 +1,6 @@
 package com.nuvio.app.features.streams
 
+import com.nuvio.app.features.idlix.IDLIX_STREAM_ADDON_ID
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -65,6 +66,11 @@ object StreamLinkCacheRepository {
         addonLogo: String? = null,
         streamDescription: String? = null,
     ) {
+        // Link IDLIX adalah hasil redeem yang berumur pendek, jadi tidak pernah
+        // disimpan untuk dipakai ulang. Penjagaan di titik pusat ini menutup
+        // semua pemanggil save, termasuk saveDirectStreamForReuse dan
+        // playReplacementSource di sisi player.
+        if (addonId == IDLIX_STREAM_ADDON_ID) return
         val entry = CachedStreamLink(
             url = url,
             streamName = streamName,
@@ -99,6 +105,10 @@ object StreamLinkCacheRepository {
         val entry = runCatching {
             json.decodeFromString(CachedStreamLink.serializer(), raw)
         }.getOrNull() ?: run {
+            StreamLinkCacheStorage.removeEntry(hashedKey(contentKey))
+            return null
+        }
+        if (entry.addonId == IDLIX_STREAM_ADDON_ID) {
             StreamLinkCacheStorage.removeEntry(hashedKey(contentKey))
             return null
         }

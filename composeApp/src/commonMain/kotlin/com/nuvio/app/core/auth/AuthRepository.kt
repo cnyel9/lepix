@@ -54,6 +54,12 @@ object AuthRepository {
                 email = null,
                 isAnonymous = true,
             )
+        } else {
+            // LePix lokal murni: buat ID anonim sekarang, sebelum collector
+            // Supabase dimulai, supaya state tidak pernah jadi Unauthenticated
+            // dari jalur start. Collector tetap dipasang di bawah; setiap
+            // cabangnya sudah melewatkan pemrosesan bila ID anonim ada.
+            signInAnonymously()
         }
 
         sessionStatusJob = scope.launch {

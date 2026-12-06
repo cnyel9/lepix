@@ -6,11 +6,6 @@ import com.nuvio.app.features.addons.AddonManifest
 import com.nuvio.app.features.addons.ManagedAddon
 import com.nuvio.app.features.addons.enabledAddons
 import com.nuvio.app.features.catalog.supportsPagination
-import com.nuvio.app.features.servers.ServerCatalog
-import kotlinx.coroutines.runBlocking
-import nuvio.composeapp.generated.resources.Res
-import nuvio.composeapp.generated.resources.home_catalog_default_title
-import org.jetbrains.compose.resources.getString
 
 data class HomeCatalogDefinition(
     val key: String,
@@ -42,33 +37,74 @@ fun buildAddonCatalogRefreshSignature(addons: List<ManagedAddon>): List<String> 
         signature.value()
     }.sorted()
 
+/**
+ * Home LePix hanya berisi baris IDLIX. Isi [addons] sengaja diabaikan supaya
+ * tanda tangan pemanggil lama (HomeRepository, HomeCatalogSettingsRepository)
+ * tidak berubah; definisi server juga tidak lagi ditambahkan di sini.
+ */
 fun buildHomeCatalogDefinitions(addons: List<ManagedAddon>): List<HomeCatalogDefinition> =
-    addons.enabledAddons().mapNotNull { addon ->
-        val manifest = addon.manifest ?: return@mapNotNull null
-        addon to manifest
-    }.flatMap { (addon, manifest) ->
-        manifest.catalogs
-            .filter { catalog -> catalog.extra.none { it.isRequired } }
-            .map { catalog ->
-                HomeCatalogDefinition(
-                    key = "${manifest.id}:${catalog.type}:${catalog.id}",
-                    defaultTitle = runBlocking {
-                        getString(
-                            Res.string.home_catalog_default_title,
-                            catalog.name,
-                            localizedMediaTypeLabel(catalog.type),
-                        )
-                    },
-                    catalogName = catalog.name,
-                    addonName = addon.displayTitle,
-                    manifestUrl = addon.manifestUrl,
-                    type = catalog.type,
-                    catalogId = catalog.id,
-                    supportsPagination = catalog.supportsPagination(),
-                    descriptorSignature = buildHomeCatalogDescriptorSignature(addon, manifest, catalog),
-                )
-            }
-    }.distinctBy(HomeCatalogDefinition::key) + ServerCatalog.homeDefinitions()
+    listOf(
+        idlixHomeDefinition(
+            key = "idlix:home",
+            catalogId = "home",
+            type = "movie",
+            title = "Pilihan IDLIX",
+            supportsPagination = false,
+        ),
+        idlixHomeDefinition(
+            key = "idlix:trending",
+            catalogId = "trending",
+            type = "movie",
+            title = "Trending",
+            supportsPagination = false,
+        ),
+        idlixHomeDefinition(
+            key = "idlix:popular-movie",
+            catalogId = "popular-movie",
+            type = "movie",
+            title = "Film Populer",
+            supportsPagination = true,
+        ),
+        idlixHomeDefinition(
+            key = "idlix:popular-series",
+            catalogId = "popular-series",
+            type = "series",
+            title = "Series Populer",
+            supportsPagination = true,
+        ),
+        idlixHomeDefinition(
+            key = "idlix:latest-movie",
+            catalogId = "latest-movie",
+            type = "movie",
+            title = "Film Terbaru",
+            supportsPagination = true,
+        ),
+        idlixHomeDefinition(
+            key = "idlix:latest-series",
+            catalogId = "latest-series",
+            type = "series",
+            title = "Series Terbaru",
+            supportsPagination = true,
+        ),
+    )
+
+private fun idlixHomeDefinition(
+    key: String,
+    catalogId: String,
+    type: String,
+    title: String,
+    supportsPagination: Boolean,
+): HomeCatalogDefinition = HomeCatalogDefinition(
+    key = key,
+    defaultTitle = title,
+    catalogName = title,
+    addonName = "IDLIX",
+    manifestUrl = "idlix://local",
+    type = type,
+    catalogId = catalogId,
+    supportsPagination = supportsPagination,
+    descriptorSignature = key,
+)
 
 private fun buildHomeCatalogDescriptorSignature(
     addon: ManagedAddon,

@@ -4,9 +4,13 @@ import co.touchlab.kermit.Logger
 import com.nuvio.app.features.addons.buildAddonResourceUrl
 import com.nuvio.app.features.addons.fetchAddonResponseText
 import com.nuvio.app.features.debrid.LocalDebridAvailabilityService
+import com.nuvio.app.features.idlix.IDLIX_STREAM_ADDON_ID
+import com.nuvio.app.features.idlix.IDLIX_STREAM_ADDON_NAME
+import com.nuvio.app.features.idlix.resolveIdlixStreamItems
 import com.nuvio.app.features.plugins.PluginRepository
 import com.nuvio.app.features.plugins.pluginContentId
 import com.nuvio.app.features.servers.ServerStreamSource
+import com.nuvio.app.features.servers.ServerStreams
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -265,6 +269,37 @@ private fun CoroutineScope.launchStreamSearchTasks(
 
     targets.serverSources.forEach { source ->
         launch { onCompletion(StreamLoadCompletion.Addon(source.load())) }
+    }
+
+    // IDLIX adalah sumber bawaan LePix, selalu dicari pada jalur sesi untuk
+    // request non native server. Hasilnya tidak melewati cek debrid.
+    if (!ServerStreams.isNativeRequest(targets.videoId)) {
+        launch {
+            val group = runCatchingUnlessCancelled {
+                resolveIdlixStreamItems(
+                    type = targets.type,
+                    videoId = targets.videoId,
+                    season = targets.season,
+                    episode = targets.episode,
+                )
+            }.fold(
+                onSuccess = { streams ->
+                    log.d { "Got ${streams.size} streams from IDLIX" }
+                    AddonStreamGroup(IDLIX_STREAM_ADDON_NAME, IDLIX_STREAM_ADDON_ID, streams, isLoading = false)
+                },
+                onFailure = { error ->
+                    log.w(error) { "Failed to fetch streams from IDLIX" }
+                    AddonStreamGroup(
+                        IDLIX_STREAM_ADDON_NAME,
+                        IDLIX_STREAM_ADDON_ID,
+                        emptyList(),
+                        isLoading = false,
+                        error = error.message,
+                    )
+                },
+            )
+            onCompletion(StreamLoadCompletion.Addon(group))
+        }
     }
 
     targets.pluginProviderGroups.forEach { providerGroup ->

@@ -156,6 +156,12 @@ object CatalogRepository {
                         page = requestedSkip.takeIf { it > 0 } ?: 1,
                     )
 
+                    is CatalogTarget.Idlix -> fetchIdlixCatalogPage(
+                        rowId = target.rowId,
+                        type = target.contentType,
+                        skip = requestedSkip.takeIf { it > 0 },
+                    )
+
                     is CatalogTarget.Server -> ServerCatalog.page(target, skip = requestedSkip)
 
                     is CatalogTarget.Library -> error(getString(Res.string.catalog_load_failed))
@@ -182,6 +188,7 @@ object CatalogRepository {
                     val posterScreen = when (request.target) {
                         is CatalogTarget.Library -> com.nuvio.app.core.poster.CustomPosterScreen.LIBRARY
                         is CatalogTarget.CollectionSource -> com.nuvio.app.core.poster.CustomPosterScreen.COLLECTIONS
+                        is CatalogTarget.Idlix -> com.nuvio.app.core.poster.CustomPosterScreen.HOME
                         else -> com.nuvio.app.core.poster.CustomPosterScreen.HOME
                     }
                     val posterPattern = CustomPosterUrlRepository.patternForScreen(posterScreen)

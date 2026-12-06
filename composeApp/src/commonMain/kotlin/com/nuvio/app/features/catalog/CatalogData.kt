@@ -6,6 +6,11 @@ import com.nuvio.app.features.addons.fetchAddonResponseText
 import com.nuvio.app.features.home.HomeCatalogParser
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.home.stableKey
+import com.nuvio.app.features.idlix.IdlixCatalogItem
+import com.nuvio.app.features.idlix.IdlixPage
+import com.nuvio.app.features.idlix.IdlixRepository
+import com.nuvio.app.features.idlix.extractIdlixMetaPreviews
+import com.nuvio.app.features.idlix.toMetaPreview
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -101,6 +106,91 @@ suspend fun fetchCatalogPage(
     return CatalogPage(
         items = parsed.items,
         rawItemCount = parsed.rawItemCount,
+        nextSkip = nextSkip,
+    )
+}
+
+private const val IDLIX_DEFAULT_PAGE_LIMIT = 20
+
+/**
+ * Limit halaman terakhir yang diketahui per rowId IDLIX. Diisi dari
+ * pagination.limit respons; bila respons tidak membawa limit, ukuran data
+ * halaman pertama dipakai sebagai cadangan dan tidak ditimpa halaman
+ * berikutnya yang mungkin lebih pendek.
+ */
+private val idlixPageLimits = mutableMapOf<String, Int>()
+
+suspend fun fetchIdlixCatalogPage(
+    rowId: String,
+    type: String,
+    skip: Int? = null,
+    maxItems: Int? = null,
+    forceRefresh: Boolean = false,
+): CatalogPage {
+    // IdlixRepository tidak punya lapisan cache sendiri, jadi forceRefresh
+    // diterima demi kesetaraan tanda tangan dengan fetchCatalogPage.
+    when (rowId) {
+        "home" -> {
+            val items = extractIdlixMetaPreviews(
+                root = IdlixRepository.getHome(),
+                maxItems = maxItems ?: 60,
+            )
+            return CatalogPage(
+                items = items,
+                rawItemCount = items.size,
+                nextSkip = null,
+            )
+        }
+
+        "trending" -> {
+            val items = extractIdlixMetaPreviews(
+                root = IdlixRepository.getTrending(),
+                maxItems = maxItems ?: 60,
+            )
+            return CatalogPage(
+                items = items,
+                rawItemCount = items.size,
+                nextSkip = null,
+            )
+        }
+    }
+
+    val knownLimit = idlixPageLimits[rowId] ?: IDLIX_DEFAULT_PAGE_LIMIT
+    val page = (skip ?: 0) / knownLimit + 1
+    val idlixPage: IdlixPage<IdlixCatalogItem>? = when (rowId) {
+        "popular-movie" -> IdlixRepository.getPopular("movie", page)
+        "popular-series" -> IdlixRepository.getPopular("series", page)
+        "latest-movie" -> IdlixRepository.getLatestMovies(page)
+        "latest-series" -> IdlixRepository.getLatestSeries(page)
+        else -> null
+    } ?: return CatalogPage(
+        items = emptyList(),
+        rawItemCount = 0,
+        nextSkip = null,
+    )
+
+    val rawItemCount = idlixPage.data.size
+    val responseLimit = idlixPage.pagination?.limit?.takeIf { it > 0 }
+    if (responseLimit != null) {
+        idlixPageLimits[rowId] = responseLimit
+    } else if (rowId !in idlixPageLimits && rawItemCount > 0) {
+        idlixPageLimits[rowId] = rawItemCount
+    }
+    val limit = idlixPageLimits[rowId] ?: knownLimit
+
+    val totalPages = idlixPage.pagination?.totalPages
+    val nextSkip = when {
+        totalPages != null -> if (page < totalPages) (skip ?: 0) + rawItemCount else null
+        rawItemCount > 0 && rawItemCount >= limit -> (skip ?: 0) + rawItemCount
+        else -> null
+    }
+
+    val mapped = dedupeCatalogItems(
+        idlixPage.data.mapNotNull { item -> item.toMetaPreview() },
+    )
+    return CatalogPage(
+        items = if (maxItems != null) mapped.take(maxItems) else mapped,
+        rawItemCount = rawItemCount,
         nextSkip = nextSkip,
     )
 }

@@ -95,6 +95,26 @@ object ProfileRepository {
         return _state.value.profiles.isNotEmpty()
     }
 
+    fun ensureDefaultProfile() {
+        if (_state.value.profiles.isNotEmpty()) return
+        // persist() hanya berjalan pada state Authenticated, jadi berhenti di sini bila belum masuk.
+        if (AuthRepository.state.value !is AuthState.Authenticated) return
+        // Pola yang sama dengan applyPayloadsLocally untuk user anonim: profil
+        // lokal index 1, tanpa PIN, lalu persist lewat jalur yang sama.
+        applyPayloadsLocally(
+            listOf(
+                ProfilePushPayload(
+                    profileIndex = 1,
+                    name = runBlocking { getString(Res.string.profile_label_number, 1) },
+                    avatarColorHex = PROFILE_COLORS.first(),
+                ),
+            ),
+        )
+        if (_state.value.profiles.any { it.profileIndex == 1 }) {
+            selectProfile(1)
+        }
+    }
+
     fun ensureLoaded(userId: String) {
         if (loadedCacheForUserId == userId && _state.value.isLoaded) return
 
