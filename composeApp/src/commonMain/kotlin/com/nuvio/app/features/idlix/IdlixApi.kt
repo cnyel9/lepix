@@ -15,7 +15,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.parseToJsonElement
 
 /**
  * Konfigurasi IDLIX. Pada gist, ORIGIN_URL tertanam sebagai konstanta z2;

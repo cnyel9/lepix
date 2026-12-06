@@ -1,6 +1,6 @@
 package com.nuvio.app.features.idlix
 
-import io.ktor.http.GMTDate
+import io.ktor.util.date.GMTDate
 import io.ktor.http.HttpMethod
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope

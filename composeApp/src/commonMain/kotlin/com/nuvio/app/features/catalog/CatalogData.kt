@@ -157,7 +157,7 @@ suspend fun fetchIdlixCatalogPage(
 
     val knownLimit = idlixPageLimits[rowId] ?: IDLIX_DEFAULT_PAGE_LIMIT
     val page = (skip ?: 0) / knownLimit + 1
-    val idlixPage: IdlixPage<IdlixCatalogItem>? = when (rowId) {
+    val idlixPage: IdlixPage<IdlixCatalogItem> = when (rowId) {
         "popular-movie" -> IdlixRepository.getPopular("movie", page)
         "popular-series" -> IdlixRepository.getPopular("series", page)
         "latest-movie" -> IdlixRepository.getLatestMovies(page)
