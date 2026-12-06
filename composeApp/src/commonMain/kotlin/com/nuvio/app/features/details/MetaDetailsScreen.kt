@@ -493,7 +493,11 @@ fun MetaDetailsScreen(
                     Text(
                         text = when (networkStatusUiState.condition) {
                             NetworkCondition.NoInternet -> stringResource(Res.string.details_check_connection)
-                            NetworkCondition.ServersUnreachable -> stringResource(Res.string.details_servers_unreachable)
+                            // ServersUnreachable sengaja tidak mengoverride
+                            // pesan error: kondisinya berasal dari probe
+                            // endpoint Supabase yang tidak dipakai LePix,
+                            // jadi selalu menyala dan menyembunyikan sebab
+                            // gagal yang sebenarnya dari repository.
                             else -> uiState.errorMessage.orEmpty()
                         },
                         style = MaterialTheme.typography.bodyMedium,

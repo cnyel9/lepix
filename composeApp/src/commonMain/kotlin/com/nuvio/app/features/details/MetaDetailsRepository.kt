@@ -10,6 +10,7 @@ import com.nuvio.app.core.poster.withCustomPosterUrls
 import com.nuvio.app.features.addons.supportsResource
 import com.nuvio.app.features.home.HomeCatalogSettingsRepository
 import com.nuvio.app.features.idlix.IdlixMetaBuilder
+import com.nuvio.app.features.idlix.IdlixPlaybackRegistry
 import com.nuvio.app.features.home.filterReleasedItems
 import com.nuvio.app.features.mdblist.MdbListMetadataService
 import com.nuvio.app.features.mdblist.MdbListSettingsRepository
@@ -139,6 +140,20 @@ object MetaDetailsRepository {
                 return@launch
             }
 
+            // Id yang dikenal sebagai konten IDLIX (pernah dipetakan dari
+            // Home, hero, Search, Discover, Catalog, atau Related) tidak
+            // boleh jatuh diam diam ke parser addon atau fallback TMDB:
+            // kegagalan builder IDLIX tampil sebagai error IDLIX yang jelas.
+            if (IdlixPlaybackRegistry.isKnownContent(id)) {
+                log.w { "IDLIX meta build failed for known IDLIX content — type=$type id=$id" }
+                if (activeRequestKey != requestKey) return@launch
+                _uiState.value = MetaDetailsUiState(
+                    errorMessage = getString(Res.string.details_idlix_load_failed),
+                )
+                activeRequestKey = null
+                return@launch
+            }
+
             val metaLookupId = resolveMetaLookupId(itemId = id, itemType = type)
             val manifests = findReadyMetaManifests(type = type, id = metaLookupId)
 
@@ -226,12 +241,17 @@ object MetaDetailsRepository {
 
         // Jalur IDLIX lebih dulu: hasil builder langsung dikembalikan dan
         // dicache sebagai baseMeta, sama seperti hasil parse addon. Bila
-        // builder null, jalur lama (server, addon, TMDB) berjalan biasa.
+        // builder null dan id ini konten IDLIX yang dikenal, kembalikan
+        // null langsung tanpa jatuh ke jalur lama (server, addon, TMDB).
         IdlixMetaBuilder.buildMeta(type = type, key = id)?.let { idlixMeta ->
             if (cacheResult) {
                 cachedMetaByRequestKey[requestKey] = CachedMetaEntry(baseMeta = idlixMeta)
             }
             return idlixMeta
+        }
+        if (IdlixPlaybackRegistry.isKnownContent(id)) {
+            log.w { "IDLIX meta fetch failed for known IDLIX content — type=$type id=$id" }
+            return null
         }
 
         ServerItemRef.parse(id)?.let { ref ->

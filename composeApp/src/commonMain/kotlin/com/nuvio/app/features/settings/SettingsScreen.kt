@@ -703,6 +703,10 @@ private fun MobileSettingsScreen(
                 SettingsPage.Advanced -> advancedSettingsContent(
                     isTablet = false,
                     rememberLastProfileEnabled = rememberLastProfileEnabled,
+                    onIdlixDiagnosticsClick = { onPageChange(SettingsPage.IdlixDiagnostics) },
+                )
+                SettingsPage.IdlixDiagnostics -> idlixDiagnosticsContent(
+                    isTablet = false,
                 )
                 SettingsPage.Notifications -> notificationsSettingsContent(
                     isTablet = false,
@@ -1105,6 +1109,10 @@ private fun TabletSettingsScreen(
                     SettingsPage.Advanced -> advancedSettingsContent(
                         isTablet = true,
                         rememberLastProfileEnabled = rememberLastProfileEnabled,
+                        onIdlixDiagnosticsClick = { openInlinePage(SettingsPage.IdlixDiagnostics) },
+                    )
+                    SettingsPage.IdlixDiagnostics -> idlixDiagnosticsContent(
+                        isTablet = true,
                     )
                     SettingsPage.Notifications -> notificationsSettingsContent(
                         isTablet = true,

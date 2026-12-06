@@ -37,6 +37,8 @@ import nuvio.composeapp.generated.resources.settings_advanced_section_diagnostic
 import nuvio.composeapp.generated.resources.settings_advanced_section_startup
 import nuvio.composeapp.generated.resources.settings_advanced_sentry_reports
 import nuvio.composeapp.generated.resources.settings_advanced_sentry_reports_subtitle
+import nuvio.composeapp.generated.resources.settings_idlix_diagnostics_row_subtitle
+import nuvio.composeapp.generated.resources.settings_idlix_diagnostics_title
 import nuvio.composeapp.generated.resources.sentry_disable_dialog_subtitle
 import nuvio.composeapp.generated.resources.sentry_disable_dialog_title
 import nuvio.composeapp.generated.resources.sentry_enable_dialog_subtitle
@@ -55,6 +57,7 @@ import org.jetbrains.compose.resources.stringResource
 internal fun LazyListScope.advancedSettingsContent(
     isTablet: Boolean,
     rememberLastProfileEnabled: Boolean,
+    onIdlixDiagnosticsClick: () -> Unit,
 ) {
     item {
         SettingsSection(
@@ -105,6 +108,21 @@ internal fun LazyListScope.advancedSettingsContent(
                     onDismiss = {
                         showSentryDialog = false
                     },
+                )
+            }
+        }
+    }
+    item {
+        SettingsSection(
+            title = stringResource(Res.string.settings_advanced_section_diagnostics),
+            isTablet = isTablet,
+        ) {
+            SettingsGroup(isTablet = isTablet) {
+                SettingsNavigationRow(
+                    title = stringResource(Res.string.settings_idlix_diagnostics_title),
+                    description = stringResource(Res.string.settings_idlix_diagnostics_row_subtitle),
+                    isTablet = isTablet,
+                    onClick = onIdlixDiagnosticsClick,
                 )
             }
         }

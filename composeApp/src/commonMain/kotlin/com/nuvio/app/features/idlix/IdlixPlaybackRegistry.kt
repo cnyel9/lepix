@@ -21,6 +21,7 @@ package com.nuvio.app.features.idlix
  */
 object IdlixPlaybackRegistry {
     private val contentIdByMetaKey = mutableMapOf<String, String>()
+    private val contentTypeByMetaKey = mutableMapOf<String, String>()
     private val episodeIdByKey = mutableMapOf<String, String>()
     private val episodeKeyById = mutableMapOf<String, Triple<String, Int, Int>>()
 
@@ -28,13 +29,28 @@ object IdlixPlaybackRegistry {
     var pendingTargetSeason: Int? = null
     var pendingTargetEpisode: Int? = null
 
-    fun registerContent(metaKey: String, contentId: String) {
+    fun registerContent(metaKey: String, contentId: String, contentType: String? = null) {
         if (metaKey.isBlank() || contentId.isBlank()) return
         contentIdByMetaKey[metaKey] = contentId
         contentIdByMetaKey[contentId] = contentId
+        val normalizedType = when (contentType?.trim()?.lowercase()) {
+            "movie" -> "movie"
+            "series", "tv", "tv_series" -> "series"
+            else -> null
+        }
+        if (normalizedType != null) {
+            contentTypeByMetaKey[metaKey] = normalizedType
+            contentTypeByMetaKey[contentId] = normalizedType
+        }
     }
 
     fun contentIdFor(metaKey: String): String? = contentIdByMetaKey[metaKey]
+
+    /** True bila kunci ini pernah dipetakan dari data IDLIX oleh permukaan mana pun. */
+    fun isKnownContent(metaKey: String): Boolean = contentIdByMetaKey.containsKey(metaKey)
+
+    /** Tipe ("movie"/"series") yang tercatat saat kunci ini dipetakan, bila ada. */
+    fun contentTypeFor(metaKey: String): String? = contentTypeByMetaKey[metaKey]
 
     fun registerEpisode(seriesKey: String, season: Int, episode: Int, episodeId: String) {
         if (seriesKey.isBlank() || episodeId.isBlank()) return

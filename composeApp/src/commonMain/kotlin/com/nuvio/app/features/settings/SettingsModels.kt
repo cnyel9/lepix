@@ -151,6 +151,11 @@ internal enum class SettingsPage(
         category = SettingsCategory.System,
         parentPage = Root,
     ),
+    IdlixDiagnostics(
+        titleRes = Res.string.settings_idlix_diagnostics_title,
+        category = SettingsCategory.System,
+        parentPage = Advanced,
+    ),
     Notifications(
         titleRes = Res.string.compose_settings_page_notifications,
         category = SettingsCategory.System,
@@ -252,6 +257,7 @@ internal val SettingsPage.icon: ImageVector
         SettingsPage.About -> Icons.Default.Info
         SettingsPage.Streams -> Icons.AutoMirrored.Filled.ViewList
         SettingsPage.Advanced -> Icons.Default.Build
+        SettingsPage.IdlixDiagnostics -> Icons.Default.NetworkCheck
         SettingsPage.Notifications -> Icons.Rounded.Notifications
         SettingsPage.ContinueWatching -> Icons.Default.History
         SettingsPage.PosterCustomization -> Icons.Default.RoundedCorner

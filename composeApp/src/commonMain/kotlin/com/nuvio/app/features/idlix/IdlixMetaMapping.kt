@@ -23,7 +23,7 @@ private val idlixMappingJson = Json {
 
 fun IdlixCatalogItem.toMetaPreview(): MetaPreview? {
     val title = title?.takeIf { it.isNotBlank() } ?: return null
-    IdlixPlaybackRegistry.registerContent(detailKey, id)
+    IdlixPlaybackRegistry.registerContent(detailKey, id, if (isSeries) "series" else "movie")
     return MetaPreview(
         id = detailKey,
         type = if (isSeries) "series" else "movie",
@@ -42,7 +42,7 @@ fun IdlixCatalogItem.toMetaPreview(): MetaPreview? {
 
 fun IdlixSearchItem.toMetaPreview(): MetaPreview? {
     val title = title?.takeIf { it.isNotBlank() } ?: return null
-    IdlixPlaybackRegistry.registerContent(detailKey, id)
+    IdlixPlaybackRegistry.registerContent(detailKey, id, if (isSeries) "series" else "movie")
     return MetaPreview(
         id = detailKey,
         type = if (isSeries) "series" else "movie",
@@ -59,29 +59,92 @@ fun IdlixSearchItem.toMetaPreview(): MetaPreview? {
 }
 
 /**
- * Ekstraksi toleran untuk respons getHome dan getTrending yang bentuk JSON
- * persisnya belum terverifikasi dari jaringan Indonesia. Berjalan rekursif
- * (kedalaman terbatas) mengumpulkan semua array berisi objek berfield id,
- * lalu mencoba decode tiap elemen sebagai IdlixSearchItem, cadangan
- * IdlixCatalogItem. Elemen tanpa judul dibuang oleh pemetaan MetaPreview.
+ * Ekstraksi item konten dari payload getHome dan getTrending, setia gist.
+ *
+ * Di gist, getHome dan getTrending mengembalikan payload apa adanya dan
+ * gist tidak membaca satu field pun dari keduanya, jadi bentuk seksinya
+ * tidak ditentukan gist. Yang dipakai di sini hanyalah konvensi payload
+ * yang gist baca sendiri di fungsi tetangganya:
+ * - daftar dibungkus: search membaca data.results, sedangkan getPopular
+ *   ("all"), getRelated, getCountries, dan getYears membaca data.data,
+ *   jadi objek pembungkus dan objek seksi selalu dituruni, tidak pernah
+ *   dibaca sebagai item;
+ * - item konten adalah objek berfield sesuai model typed gist dan samdgea
+ *   (id, title, slug, posterPath, backdropPath, contentType, voteAverage,
+ *   releaseDate, firstAirDate).
+ *
+ * Aturannya: objek yang memuat array anak berisi objek (bentuk seksi,
+ * koleksi, atau pembungkus daftar) WAJIB dilewati sebagai item dan hanya
+ * dituruni isinya. Objek tanpa array anak semacam itu hanya dibaca sebagai
+ * item bila punya id dan minimal satu penanda konten (posterPath,
+ * backdropPath, contentType, voteAverage, releaseDate, firstAirDate).
+ * Objek lain dituruni generik.
+ *
+ * Satu titik asumsi yang tersisa: nama key array item di dalam seksi
+ * homepage tidak terbaca dari gist, jadi penurunan dilakukan ke semua
+ * nilai anak, bukan ke satu nama key tertentu. Bukti pendukung dari uji
+ * 0.1.2: objek seksi yang tertangkap parser lama ("Featured",
+ * "Trending Now", "Trending Indonesia") tampil sebagai kartu polos tanpa
+ * poster, rating, dan tahun, artinya objek seksi tidak membawa penanda
+ * konten, sedangkan item asli di payload yang sama terbaca lengkap.
  */
 fun extractIdlixMetaPreviews(root: JsonObject?, maxItems: Int = 60): List<MetaPreview> {
     if (root == null) return emptyList()
-    val arrays = mutableListOf<JsonArray>()
-    collectCandidateArrays(root, depth = 0, out = arrays)
     val seen = mutableSetOf<String>()
     val items = mutableListOf<MetaPreview>()
-    for (array in arrays) {
-        for (element in array) {
-            val preview = decodePreview(element) ?: continue
-            if (seen.add(preview.stableKey())) {
-                items += preview
-                if (items.size >= maxItems) return items
-            }
-        }
-    }
+    collectContentItems(
+        element = root,
+        depth = 0,
+        seen = seen,
+        out = items,
+        maxItems = maxItems,
+    )
     return items
 }
+
+private fun collectContentItems(
+    element: JsonElement,
+    depth: Int,
+    seen: MutableSet<String>,
+    out: MutableList<MetaPreview>,
+    maxItems: Int,
+) {
+    if (out.size >= maxItems || depth > IDLIX_EXTRACT_MAX_DEPTH) return
+    when (element) {
+        is JsonArray -> element.forEach { child ->
+            collectContentItems(child, depth + 1, seen, out, maxItems)
+        }
+        is JsonObject -> {
+            if (!hasChildObjectArray(element) && isContentObject(element)) {
+                val preview = decodePreview(element)
+                if (preview != null && seen.add(preview.stableKey())) {
+                    out += preview
+                }
+                return
+            }
+            element.values.forEach { child ->
+                collectContentItems(child, depth + 1, seen, out, maxItems)
+            }
+        }
+        else -> Unit
+    }
+}
+
+/**
+ * Bentuk seksi/koleksi/pembungkus: punya field array yang elemennya objek,
+ * di luar field daftar milik item konten sendiri (genres pada item katalog
+ * berisi objek genre, cast dan seasons berisi objek pendukung, backdrops
+ * berisi string). Array pada field field itu bukan daftar item mandiri.
+ */
+private fun hasChildObjectArray(obj: JsonObject): Boolean =
+    obj.entries.any { (key, value) ->
+        key !in IDLIX_ITEM_OWNED_ARRAY_KEYS &&
+            value is JsonArray &&
+            value.any { it is JsonObject }
+    }
+
+private fun isContentObject(obj: JsonObject): Boolean =
+    obj.containsKey("id") && IDLIX_CONTENT_MARKER_KEYS.any { obj.containsKey(it) }
 
 private fun decodePreview(element: JsonElement): MetaPreview? {
     val obj = element as? JsonObject ?: return null
@@ -95,17 +158,20 @@ private fun decodePreview(element: JsonElement): MetaPreview? {
     return null
 }
 
-private fun collectCandidateArrays(element: JsonElement, depth: Int, out: MutableList<JsonArray>) {
-    if (depth > 3) return
-    when (element) {
-        is JsonArray -> {
-            val objects = element.filterIsInstance<JsonObject>()
-            if (objects.isNotEmpty() && objects.any { it.containsKey("id") && it.containsKey("title") }) {
-                out += element
-            }
-            element.forEach { collectCandidateArrays(it, depth + 1, out) }
-        }
-        is JsonObject -> element.values.forEach { collectCandidateArrays(it, depth + 1, out) }
-        else -> Unit
-    }
-}
+private const val IDLIX_EXTRACT_MAX_DEPTH = 8
+
+private val IDLIX_CONTENT_MARKER_KEYS = listOf(
+    "posterPath",
+    "backdropPath",
+    "contentType",
+    "voteAverage",
+    "releaseDate",
+    "firstAirDate",
+)
+
+private val IDLIX_ITEM_OWNED_ARRAY_KEYS = setOf(
+    "genres",
+    "cast",
+    "seasons",
+    "backdrops",
+)

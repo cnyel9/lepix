@@ -1,5 +1,6 @@
 package com.nuvio.app.features.idlix
 
+import co.touchlab.kermit.Logger
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaPerson
 import com.nuvio.app.features.details.MetaVideo
@@ -17,11 +18,26 @@ import kotlinx.coroutines.CancellationException
  * (IdlixEpisode.id), bukan id gabungan. Lihat IdlixPlaybackRegistry.
  */
 object IdlixMetaBuilder {
+    private val log = Logger.withTag("IdlixMetaBuilder")
 
     suspend fun buildMeta(type: String, key: String): MetaDetails? {
         if (key.isBlank()) return null
-        return try {
-            when (type.trim().lowercase()) {
+        val normalizedType = type.trim().lowercase()
+        val primary = tryBuild(normalizedType, key)
+        if (primary != null) return primary
+        // Tipe yang tercatat di registry saat item ini dipetakan adalah bukti
+        // dari data IDLIX sendiri; bila tipe dari rute berbeda, coba tipe itu.
+        val knownType = IdlixPlaybackRegistry.contentTypeFor(key)
+        if (knownType != null && knownType != normalizedType) {
+            log.w { "Retrying meta build with registry type=$knownType for key=$key (route type=$normalizedType)" }
+            return tryBuild(knownType, key)
+        }
+        return null
+    }
+
+    private suspend fun tryBuild(type: String, key: String): MetaDetails? =
+        try {
+            when (type) {
                 "movie" -> buildMovieMeta(key)
                 "series" -> buildSeriesMeta(key)
                 else -> null
@@ -29,16 +45,46 @@ object IdlixMetaBuilder {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
+            // Kegagalan tidak lagi ditelan diam diam: dicatat dengan sebabnya.
+            // Pemanggil (MetaDetailsRepository) memutuskan tampilannya: untuk
+            // id yang dikenal sebagai konten IDLIX, kegagalan ini tampil
+            // sebagai error IDLIX, bukan jatuh ke parser addon.
+            log.e(e) { "IDLIX meta build failed type=$type key=$key" }
             null
         }
+
+    /**
+     * Gist menerima slugOrId dan klien acuan menavigasi dengan slug, jadi
+     * kunci rute dicoba lebih dulu. Bila hasilnya kosong dan registry
+     * menyimpan id konten yang berbeda (misalnya kunci adalah slug sedangkan
+     * endpoint hanya menjawab id), id konten dicoba sebagai cadangan.
+     */
+    private suspend fun fetchMovieDetail(key: String): IdlixMovieDetail? {
+        IdlixRepository.getMovieDetail(key)?.let { return it }
+        val contentId = IdlixPlaybackRegistry.contentIdFor(key)
+        if (contentId != null && contentId != key) {
+            log.w { "Movie detail empty for key=$key, retrying with content id=$contentId" }
+            return IdlixRepository.getMovieDetail(contentId)
+        }
+        return null
+    }
+
+    private suspend fun fetchSeriesDetail(key: String): IdlixSeriesDetail? {
+        IdlixRepository.getSeriesDetail(key)?.let { return it }
+        val contentId = IdlixPlaybackRegistry.contentIdFor(key)
+        if (contentId != null && contentId != key) {
+            log.w { "Series detail empty for key=$key, retrying with content id=$contentId" }
+            return IdlixRepository.getSeriesDetail(contentId)
+        }
+        return null
     }
 
     private suspend fun buildMovieMeta(key: String): MetaDetails? {
-        val detail = IdlixRepository.getMovieDetail(key) ?: return null
+        val detail = fetchMovieDetail(key) ?: return null
         val title = detail.title?.takeIf { it.isNotBlank() } ?: return null
 
-        IdlixPlaybackRegistry.registerContent(key, detail.id)
-        IdlixPlaybackRegistry.registerContent(detail.slug ?: detail.id, detail.id)
+        IdlixPlaybackRegistry.registerContent(key, detail.id, "movie")
+        IdlixPlaybackRegistry.registerContent(detail.slug ?: detail.id, detail.id, "movie")
 
         return MetaDetails(
             id = key,
@@ -60,11 +106,11 @@ object IdlixMetaBuilder {
     }
 
     private suspend fun buildSeriesMeta(key: String): MetaDetails? {
-        val detail = IdlixRepository.getSeriesDetail(key) ?: return null
+        val detail = fetchSeriesDetail(key) ?: return null
         val title = detail.title?.takeIf { it.isNotBlank() } ?: return null
 
-        IdlixPlaybackRegistry.registerContent(key, detail.id)
-        IdlixPlaybackRegistry.registerContent(detail.detailKey, detail.id)
+        IdlixPlaybackRegistry.registerContent(key, detail.id, "series")
+        IdlixPlaybackRegistry.registerContent(detail.detailKey, detail.id, "series")
 
         val seasonNumbers = detail.seasons
             .mapNotNull { it.seasonNumber }
