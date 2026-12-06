@@ -133,7 +133,6 @@ fun SettingsScreen(
     onHomescreenClick: () -> Unit = {},
     onMetaScreenClick: () -> Unit = {},
     onContinueWatchingClick: () -> Unit = {},
-    onAddonsClick: () -> Unit = {},
     onPluginsClick: () -> Unit = {},
     onAccountClick: () -> Unit = {},
     onSupportersContributorsClick: () -> Unit = {},
@@ -282,11 +281,6 @@ fun SettingsScreen(
         } else {
             onContinueWatchingClick
         }
-        val openAddons = if (onNavigatePage != null) {
-            { openPage(SettingsPage.Addons) }
-        } else {
-            onAddonsClick
-        }
         val openPlugins = if (onNavigatePage != null) {
             { openPage(SettingsPage.Plugins) }
         } else {
@@ -417,7 +411,6 @@ fun SettingsScreen(
                         onHomescreenClick = openHomescreen,
                         onMetaScreenClick = openMetaScreen,
                         onContinueWatchingClick = openContinueWatching,
-                        onAddonsClick = openAddons,
                         onPluginsClick = openPlugins,
                         onAccountClick = openAccount,
                         onSupportersContributorsClick = openSupportersContributors,
@@ -467,7 +460,6 @@ private fun MobileSettingsScreen(
     onHomescreenClick: () -> Unit = {},
     onMetaScreenClick: () -> Unit = {},
     onContinueWatchingClick: () -> Unit = {},
-    onAddonsClick: () -> Unit = {},
     onPluginsClick: () -> Unit = {},
     onAccountClick: () -> Unit = {},
     onSupportersContributorsClick: () -> Unit = {},
@@ -512,7 +504,6 @@ private fun MobileSettingsScreen(
                     }
                     SettingsPage.LicensesAttributions -> onLicensesAttributionsClick()
                     SettingsPage.ContinueWatching -> onContinueWatchingClick()
-                    SettingsPage.Addons -> onAddonsClick()
                     SettingsPage.Plugins -> {
                         if (AppFeaturePolicy.pluginsEnabled) {
                             onPluginsClick()
@@ -675,11 +666,9 @@ private fun MobileSettingsScreen(
                 SettingsPage.ContentDiscovery -> contentDiscoveryContent(
                     isTablet = false,
                     showPluginsEntry = AppFeaturePolicy.pluginsEnabled,
-                    onAddonsClick = onAddonsClick,
                     onPluginsClick = onPluginsClick,
                     onMediaServersClick = { onPageChange(SettingsPage.MediaServers) },
                 )
-                SettingsPage.Addons -> addonsSettingsContent()
                 SettingsPage.MediaServers -> mediaServersSettingsContent(
                     isTablet = false,
                     onServerClick = { onPageChange(SettingsPage.MediaServer) },
@@ -688,7 +677,7 @@ private fun MobileSettingsScreen(
                     isTablet = false,
                     onBack = onNavigateBack,
                 )
-                SettingsPage.Plugins -> if (AppFeaturePolicy.pluginsEnabled) pluginsSettingsContent() else addonsSettingsContent()
+                SettingsPage.Plugins -> pluginsSettingsContent()
                 SettingsPage.Homescreen -> homescreenSettingsContent(
                     isTablet = false,
                     heroEnabled = homescreenHeroEnabled,
@@ -1056,11 +1045,9 @@ private fun TabletSettingsScreen(
                     SettingsPage.ContentDiscovery -> contentDiscoveryContent(
                         isTablet = true,
                         showPluginsEntry = AppFeaturePolicy.pluginsEnabled,
-                        onAddonsClick = { openInlinePage(SettingsPage.Addons) },
                         onPluginsClick = { openInlinePage(SettingsPage.Plugins) },
                         onMediaServersClick = { openInlinePage(SettingsPage.MediaServers) },
                     )
-                    SettingsPage.Addons -> addonsSettingsContent()
                     SettingsPage.MediaServers -> mediaServersSettingsContent(
                         isTablet = true,
                         onServerClick = { openInlinePage(SettingsPage.MediaServer) },
@@ -1069,7 +1056,7 @@ private fun TabletSettingsScreen(
                         isTablet = true,
                         onBack = onNavigateBack,
                     )
-                    SettingsPage.Plugins -> if (AppFeaturePolicy.pluginsEnabled) pluginsSettingsContent() else addonsSettingsContent()
+                    SettingsPage.Plugins -> pluginsSettingsContent()
                     SettingsPage.Homescreen -> homescreenSettingsContent(
                         isTablet = true,
                         heroEnabled = homescreenHeroEnabled,

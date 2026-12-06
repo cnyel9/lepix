@@ -136,7 +136,6 @@ internal fun PlayerStreamList(
                         appendInstantServiceToDefaultName = debridSettings.canResolvePlayableLinks &&
                             !debridSettings.hasCustomStreamFormatting,
                         showFileSizeBadges = streamBadgeSettings.showFileSizeBadges,
-                        showAddonLogo = streamBadgeSettings.showAddonLogo,
                         badgePlacement = streamBadgeSettings.badgePlacement,
                         isCurrent = index == currentStreamIndex,
                         currentLabel = currentLabel,

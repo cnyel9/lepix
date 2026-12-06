@@ -426,11 +426,6 @@ private fun SearchEmptyStateCard(
     val message: String
 
     when (reason) {
-        SearchEmptyStateReason.NoActiveAddons -> {
-            title = stringResource(Res.string.home_empty_no_sources_title)
-            message = stringResource(Res.string.search_empty_no_sources_message)
-        }
-
         SearchEmptyStateReason.NoSearchCatalogs -> {
             title = stringResource(Res.string.compose_search_empty_no_search_catalogs_title)
             message = stringResource(Res.string.compose_search_empty_no_search_catalogs_message)

@@ -7,6 +7,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -36,6 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,7 +57,6 @@ import com.nuvio.app.core.ui.NuvioLoadingIndicator
 import com.nuvio.app.core.ui.PlatformBackHandler
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.shimmer
-import com.nuvio.app.features.streams.ProviderFilterRow
 import com.nuvio.app.features.streams.StreamsUiState
 import com.nuvio.app.features.streams.rememberRefreshRotation
 import nuvio.composeapp.generated.resources.Res
@@ -206,33 +208,47 @@ internal fun PlayerProviderFilterRow(
     onRefresh: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    ProviderFilterRow(
-        groups = streamsUiState.groups,
-        selectedFilter = streamsUiState.selectedFilter,
-        onFilterSelected = onFilterSelected,
-        onRefresh = onRefresh,
-        isRefreshing = streamsUiState.isAnyLoading || streamsUiState.groups.any { it.isLoading },
-        modifier = modifier,
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-        spacing = 16.dp,
-        refreshChip = { isLoading, onClick ->
-            val rotation = rememberRefreshRotation(isLoading)
+    val groups = streamsUiState.groups.filter { it.streams.isNotEmpty() || it.isLoading }
+    val selectedFilter = streamsUiState.selectedFilter
+    LaunchedEffect(groups, selectedFilter) {
+        if (selectedFilter != null && groups.none { it.addonId == selectedFilter }) {
+            onFilterSelected(null)
+        }
+    }
+    if (groups.isEmpty() && onRefresh == null) return
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        if (onRefresh != null) {
+            val rotation = rememberRefreshRotation(
+                streamsUiState.isAnyLoading || streamsUiState.groups.any { it.isLoading },
+            )
             AddonFilterChip(
                 label = stringResource(Res.string.streams_refresh),
                 isSelected = false,
-                onClick = onClick,
+                onClick = onRefresh,
                 icon = Icons.Rounded.Refresh,
                 iconModifier = Modifier.graphicsLayer { rotationZ = rotation.value },
             )
-        },
-    ) { group, isSelected, onClick ->
+        }
         AddonFilterChip(
-            label = group?.addonName ?: stringResource(Res.string.collections_tab_all),
-            isSelected = isSelected,
-            isLoading = group?.isLoading == true,
-            hasError = group?.error != null,
-            onClick = onClick,
+            label = stringResource(Res.string.collections_tab_all),
+            isSelected = selectedFilter == null,
+            onClick = { onFilterSelected(null) },
         )
+        groups.forEach { group ->
+            AddonFilterChip(
+                label = group.addonName,
+                isSelected = selectedFilter == group.addonId,
+                isLoading = group.isLoading,
+                hasError = group.error != null,
+                onClick = { onFilterSelected(group.addonId) },
+            )
+        }
     }
 }
 

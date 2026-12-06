@@ -184,8 +184,6 @@ object SearchRepository {
                     .sorted()
                 val option = DiscoverCatalogOption(
                     key = "idlix:trending",
-                    addonName = "IDLIX",
-                    manifestUrl = "",
                     type = "all",
                     catalogId = "trending",
                     catalogName = "Trending",

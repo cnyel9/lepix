@@ -464,12 +464,6 @@ private fun MobileStreamsLayout(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                     )
                 }
-                ProviderFilterRow(
-                    groups = uiState.groups,
-                    selectedFilter = uiState.selectedFilter,
-                    onFilterSelected = { addonId -> StreamsRepository.selectFilter(addonId) },
-                    onRefresh = onRefresh,
-                )
                 StreamList(
                     uiState = uiState,
                     debridEnabled = debridEnabled,
@@ -745,7 +739,6 @@ internal fun StreamList(
                         enabled = true,
                         appendInstantServiceToDefaultName = false,
                         showFileSizeBadges = streamBadgeSettings.showFileSizeBadges,
-                        showAddonLogo = streamBadgeSettings.showAddonLogo,
                         badgePlacement = streamBadgeSettings.badgePlacement,
                         onClick = { onStreamSelected(shared.stream, resumePositionMs, resumeProgressFraction) },
                         outlined = true,
@@ -776,7 +769,6 @@ internal fun StreamList(
                         debridEnabled = debridEnabled,
                         appendInstantServiceToDefaultName = appendInstantServiceToDefaultName,
                         showFileSizeBadges = streamBadgeSettings.showFileSizeBadges,
-                        showAddonLogo = streamBadgeSettings.showAddonLogo,
                         badgePlacement = streamBadgeSettings.badgePlacement,
                         torrentNotSupportedText = torrentNotSupportedText,
                         fetchingText = fetchingText,
@@ -807,7 +799,6 @@ private fun LazyListScope.streamSection(
     debridEnabled: Boolean,
     appendInstantServiceToDefaultName: Boolean,
     showFileSizeBadges: Boolean,
-    showAddonLogo: Boolean,
     badgePlacement: StreamBadgePlacement,
     torrentNotSupportedText: String,
     fetchingText: String,
@@ -863,7 +854,6 @@ private fun LazyListScope.streamSection(
                 enabled = isSelectable || isUnsupportedTorrentStream,
                 appendInstantServiceToDefaultName = appendInstantServiceToDefaultName,
                 showFileSizeBadges = showFileSizeBadges,
-                showAddonLogo = showAddonLogo,
                 badgePlacement = badgePlacement,
                 onClick = {
                     if (isSelectable) {

@@ -5,7 +5,6 @@ import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.home.HomeCatalogSection
 
 enum class SearchEmptyStateReason {
-    NoActiveAddons,
     NoSearchCatalogs,
     NoResults,
     RequestFailed,
@@ -19,7 +18,6 @@ data class SearchUiState(
 )
 
 enum class DiscoverEmptyStateReason {
-    NoActiveAddons,
     NoDiscoverCatalogs,
     NoResults,
     RequestFailed,
@@ -27,8 +25,6 @@ enum class DiscoverEmptyStateReason {
 
 data class DiscoverCatalogOption(
     val key: String,
-    val addonName: String,
-    val manifestUrl: String,
     val type: String,
     val catalogId: String,
     val catalogName: String,
