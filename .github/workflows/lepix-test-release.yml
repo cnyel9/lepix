@@ -1,0 +1,65 @@
+name: LePix Test Release Build
+
+# Build uji LePix: varian full RELEASE bertanda tangan keystore UJI tetap
+# (GitHub Secrets LEPIX_TEST_*), applicationId com.lepix.app. Pola sama
+# seperti build uji LePlay: rilis teroptimasi dipakai sebagai versi uji,
+# tanpa embel embel debug. Keystore ini BUKAN kunci rilis resmi final.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lepix-test-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  full-release-build:
+    name: Build fullRelease APK (test signing)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Prepare test signing properties
+        env:
+          LEPIX_KEYSTORE_BASE64: ${{ secrets.LEPIX_TEST_KEYSTORE_BASE64 }}
+          LEPIX_STORE_PASSWORD: ${{ secrets.LEPIX_TEST_STORE_PASSWORD }}
+          LEPIX_KEY_ALIAS: ${{ secrets.LEPIX_TEST_KEY_ALIAS }}
+          LEPIX_KEY_PASSWORD: ${{ secrets.LEPIX_TEST_KEY_PASSWORD }}
+        run: |
+          if [ -z "$LEPIX_KEYSTORE_BASE64" ]; then
+            echo "Secret LEPIX_TEST_KEYSTORE_BASE64 belum terpasang" >&2
+            exit 1
+          fi
+          keystore_path="${RUNNER_TEMP}/lepix-test.p12"
+          printf '%s' "$LEPIX_KEYSTORE_BASE64" | base64 --decode > "$keystore_path"
+          cat > local.properties <<EOF
+          NUVIO_RELEASE_STORE_FILE=${keystore_path}
+          NUVIO_RELEASE_STORE_PASSWORD=${LEPIX_STORE_PASSWORD}
+          NUVIO_RELEASE_KEY_ALIAS=${LEPIX_KEY_ALIAS}
+          NUVIO_RELEASE_KEY_PASSWORD=${LEPIX_KEY_PASSWORD}
+          EOF
+
+      - name: Build fullRelease APKs
+        run: ./gradlew :androidApp:assembleFullRelease -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace
+
+      - name: Upload fullRelease APKs
+        uses: actions/upload-artifact@v7
+        with:
+          path: androidApp/build/outputs/apk/full/release/*.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
