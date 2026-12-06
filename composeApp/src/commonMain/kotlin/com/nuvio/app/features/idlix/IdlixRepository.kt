@@ -1,0 +1,418 @@
+package com.nuvio.app.features.idlix
+
+import io.ktor.http.GMTDate
+import io.ktor.http.HttpMethod
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+
+/**
+ * Port Kotlin dari gist idlix.mjs (ayashiiiyo), satu lawan satu per fungsi.
+ * Endpoint, urutan alur, header, dan bentuk hasil mengikuti gist persis.
+ * Perbedaan hanya di lapisan transport (IdlixApi): timeout dari factory repo,
+ * retry sederhana, dan cek status HTTP. File ini belum disambungkan ke layar
+ * mana pun; penyambungan mengikuti wiring-plan.md.
+ */
+object IdlixRepository {
+    private val api = IdlixApi()
+    private val json get() = api.json
+
+    // ---------- katalog dan jelajahi ----------
+
+    /** GET /homepage, data dikembalikan apa adanya seperti gist. */
+    suspend fun getHome(): JsonObject? = api.requestJson("/homepage")
+
+    /** GET /search/trending, data apa adanya seperti gist. */
+    suspend fun getTrending(): JsonObject? = api.requestJson("/search/trending")
+
+    /** Padanan getPopular(type, page) untuk satu jenis: halaman katalog terurut popularitas. */
+    suspend fun getPopular(type: String = "all", page: Int = 1): IdlixPage<IdlixCatalogItem>? =
+        when (type) {
+            "movie", "movies" -> fetchPage("/movies?sort=popularity&page=$page")
+            "series", "tv" -> fetchPage("/series?sort=popularity&page=$page")
+            else -> fetchPage("/movies?sort=popularity&page=$page")
+        }
+
+    /** Padanan cabang "all" pada getPopular gist: movies dan series diambil paralel. */
+    suspend fun getPopularAll(page: Int = 1): IdlixPopularAll = coroutineScope {
+        val movies = async { fetchPage("/movies?sort=popularity&page=$page") }
+        val series = async { fetchPage("/series?sort=popularity&page=$page") }
+        IdlixPopularAll(
+            movies = movies.await()?.data.orEmpty(),
+            series = series.await()?.data.orEmpty(),
+        )
+    }
+
+    suspend fun getLatestMovies(page: Int = 1): IdlixPage<IdlixCatalogItem>? =
+        fetchPage("/movies?sort=latest&page=$page")
+
+    suspend fun getLatestSeries(page: Int = 1): IdlixPage<IdlixCatalogItem>? =
+        fetchPage("/series?sort=latest&page=$page")
+
+    suspend fun getMovies(params: Map<String, String> = emptyMap()): IdlixPage<IdlixCatalogItem>? {
+        val query = IdlixApi.buildQuery(params)
+        return fetchPage("/movies" + if (query.isNotEmpty()) "?$query" else "")
+    }
+
+    suspend fun getSeries(params: Map<String, String> = emptyMap()): IdlixPage<IdlixCatalogItem>? {
+        val query = IdlixApi.buildQuery(params)
+        return fetchPage("/series" + if (query.isNotEmpty()) "?$query" else "")
+    }
+
+    suspend fun getMovieFilterOptions(): JsonObject? = api.requestJson("/movies/filter-options")
+
+    suspend fun getSeriesFilterOptions(): JsonObject? = api.requestJson("/series/filter-options")
+
+    suspend fun getCollections(cursor: String = ""): JsonObject? {
+        val suffix = if (cursor.isNotEmpty()) "?cursor=${IdlixApi.encodeQueryValue(cursor)}" else ""
+        return api.requestJson("/collections/page$suffix")
+    }
+
+    suspend fun getCollectionDetail(slug: String): JsonObject? =
+        api.requestJson("/homepage/collection/${IdlixApi.encodePathSegment(slug)}")
+
+    suspend fun getNetworkDetail(slug: String): JsonObject? =
+        api.requestJson("/homepage/network/${IdlixApi.encodePathSegment(slug)}")
+
+    /** Gist: data?.data || []. Bentuk elemen belum terverifikasi, jadi JsonElement. */
+    suspend fun getCountries(): List<JsonElement> = dataArray("/browse/countries")
+
+    suspend fun getYears(): List<JsonElement> = dataArray("/browse/years")
+
+    // ---------- pencarian dan detail ----------
+
+    /** Gist: data?.results || []. */
+    suspend fun search(query: String): List<IdlixSearchItem> {
+        val root = api.requestJson("/search?q=${IdlixApi.encodeQueryValue(query)}") ?: return emptyList()
+        return runCatching {
+            json.decodeFromJsonElement(IdlixSearchResponse.serializer(), root).results
+        }.getOrDefault(emptyList())
+    }
+
+    suspend fun getMovieDetail(slugOrId: String): IdlixMovieDetail? {
+        val root = api.requestJson("/movies/${IdlixApi.encodePathSegment(slugOrId)}") ?: return null
+        return runCatching {
+            json.decodeFromJsonElement(IdlixMovieDetail.serializer(), root)
+        }.getOrNull()
+    }
+
+    suspend fun getSeriesDetail(slugOrId: String): IdlixSeriesDetail? {
+        val root = api.requestJson("/series/${IdlixApi.encodePathSegment(slugOrId)}") ?: return null
+        return runCatching {
+            json.decodeFromJsonElement(IdlixSeriesDetail.serializer(), root)
+        }.getOrNull()
+    }
+
+    suspend fun getSeasonEpisodes(
+        seriesSlugOrId: String,
+        seasonNumber: Int = 1,
+    ): IdlixSeasonEpisodesResponse? {
+        val root = api.requestJson(
+            "/series/${IdlixApi.encodePathSegment(seriesSlugOrId)}/season/$seasonNumber",
+        ) ?: return null
+        return runCatching {
+            json.decodeFromJsonElement(IdlixSeasonEpisodesResponse.serializer(), root)
+        }.getOrNull()
+    }
+
+    /** Gist: data?.data || [], prefix movies atau series menurut type. */
+    suspend fun getRelated(slugOrId: String, type: String = "movie"): List<IdlixCatalogItem> {
+        val prefix = if (type == "series" || type == "tv") "series" else "movies"
+        val root = api.requestJson("/$prefix/${IdlixApi.encodePathSegment(slugOrId)}/related")
+            ?: return emptyList()
+        val data = root["data"] as? JsonArray ?: return emptyList()
+        return data.mapNotNull { element ->
+            runCatching {
+                json.decodeFromJsonElement(IdlixCatalogItem.serializer(), element)
+            }.getOrNull()
+        }
+    }
+
+    /** Fungsi lokal tanpa jaringan, port persis dari gist. */
+    fun parseTargetQuery(query: String): IdlixTargetQuery {
+        val sEpMatch = S_EP_REGEX.find(query)
+        if (sEpMatch != null) {
+            return IdlixTargetQuery(
+                title = query.replaceFirst(sEpMatch.value, "").trim(),
+                season = sEpMatch.groupValues[1].toIntOrNull(),
+                episode = sEpMatch.groupValues[2].toIntOrNull(),
+            )
+        }
+        val epMatch = EP_ONLY_REGEX.find(query)
+        if (epMatch != null) {
+            return IdlixTargetQuery(
+                title = query.replaceFirst(epMatch.value, "").trim(),
+                season = 1,
+                episode = epMatch.groupValues[1].toIntOrNull(),
+            )
+        }
+        return IdlixTargetQuery(title = query)
+    }
+
+    // ---------- stream ----------
+
+    /** Padanan getStream dengan target objek item pada gist. */
+    suspend fun getStream(target: IdlixTargetItem): IdlixStream {
+        if (target.episodeNumber != null || target.seasonId != null) {
+            return resolveStream(
+                contentType = "episode",
+                contentId = target.id,
+                title = target.name ?: target.title ?: "",
+            )
+        }
+        val contentType = if (target.contentType == "tv_series") "series" else (target.contentType ?: "movie")
+        return resolveStream(
+            contentType = contentType,
+            contentId = target.id,
+            title = target.title ?: "",
+        )
+    }
+
+    /** Padanan getStream dengan target string pada gist (UUID atau teks judul). */
+    suspend fun getStream(
+        target: String,
+        season: Int? = null,
+        episode: Int? = null,
+    ): IdlixStream {
+        if (UUID_REGEX.matches(target)) {
+            return resolveStream(contentType = "movie", contentId = target, title = "")
+        }
+        val parsed = parseTargetQuery(target)
+        val seasonNumber = season ?: parsed.season
+        val episodeNumber = episode ?: parsed.episode
+        val results = search(parsed.title.ifBlank { target })
+        val first = results.firstOrNull()
+            ?: throw IdlixException("Target not found for query: $target")
+
+        if (first.isSeries) {
+            val seriesDetail = getSeriesDetail(first.detailKey)
+                ?: throw IdlixException("Target not found for query: $target")
+            val sNum = seasonNumber ?: 1
+            val eNum = episodeNumber ?: 1
+            val seasonData = getSeasonEpisodes(seriesDetail.detailKey, sNum)
+            val episodes = seasonData?.episodeList.orEmpty()
+            val episodeItem = episodes.firstOrNull { it.episodeNumber == eNum } ?: episodes.firstOrNull()
+                ?: throw IdlixException("Episode $eNum not found for season $sNum")
+            val title = "${seriesDetail.title} S${sNum.toString().padStart(2, '0')}" +
+                "E${eNum.toString().padStart(2, '0')} - ${episodeItem.name}"
+            return resolveStream(contentType = "episode", contentId = episodeItem.id, title = title)
+        }
+        return resolveStream(
+            contentType = "movie",
+            contentId = first.id,
+            title = first.title ?: "",
+        )
+    }
+
+    /** Padanan getStream dengan contentType dan contentId eksplisit pada gist (options). */
+    suspend fun getStream(
+        contentType: String,
+        contentId: String,
+        title: String = "",
+    ): IdlixStream = resolveStream(contentType, contentId, title)
+
+    /**
+     * Inti alur gist: play-info, bila kind gate tunggu unlock lalu claim dengan
+     * cookie did, lalu redeem, lalu urai kualitas dari master HLS.
+     */
+    private suspend fun resolveStream(
+        contentType: String,
+        contentId: String,
+        title: String,
+    ): IdlixStream {
+        val playInfoRes = api.request("/watch/play-info/$contentType/$contentId")
+        val playInfo = api.parseJsonObject(playInfoRes.body)
+        val didCookie = playInfoRes.didCookie
+
+        if (playInfo == null || (playInfo.string("gateToken") == null && playInfo.string("claim") == null)) {
+            throw IdlixException("Failed to obtain play info for $contentType/$contentId")
+        }
+
+        val claimData: JsonObject
+        if (playInfo.string("kind") == "gate") {
+            val unlockAt = playInfo.long("unlockAt") ?: 0L
+            val serverNow = playInfo.long("serverNow") ?: GMTDate().timestamp
+            val waitMs = maxOf(0L, unlockAt - serverNow) + 500L
+            if (waitMs > 0) delay(waitMs)
+
+            val claimBody = buildJsonObject {
+                put("gateToken", playInfo.string("gateToken") ?: "")
+            }.toString()
+            val claimRes = api.request(
+                endpoint = "/watch/session/claim",
+                method = HttpMethod.Post,
+                headers = mapOf(
+                    "Content-Type" to "application/json",
+                    "Cookie" to didCookie,
+                ),
+                body = claimBody,
+            )
+            val parsedClaim = api.parseJsonObject(claimRes.body)
+            if (parsedClaim == null || parsedClaim.string("claim") == null) {
+                throw IdlixException("Playback gate claim failed: ${claimRes.body}")
+            }
+            claimData = parsedClaim
+        } else {
+            claimData = playInfo
+        }
+
+        val redeemUrl = claimData.string("redeemUrl")
+            ?: throw IdlixException("Failed to redeem stream: missing redeemUrl")
+        val redeemBody = buildJsonObject {
+            put("claim", claimData.string("claim") ?: "")
+        }.toString()
+        val streamInfoRes = api.request(
+            endpoint = redeemUrl,
+            method = HttpMethod.Post,
+            headers = mapOf(
+                "Origin" to IdlixConfig.origin,
+                "Referer" to "${IdlixConfig.origin}/",
+                "Content-Type" to "application/json",
+            ),
+            body = redeemBody,
+        )
+        val streamInfo = api.parseJsonObject(streamInfoRes.body)
+        if (streamInfo == null || streamInfo.string("code") != "ok") {
+            throw IdlixException("Failed to redeem stream: ${streamInfoRes.body}")
+        }
+
+        val masterUrl = streamInfo.string("url")
+            ?: throw IdlixException("Failed to redeem stream: missing url")
+        val manifestRes = api.request(
+            endpoint = masterUrl,
+            headers = mapOf(
+                "Origin" to IdlixConfig.origin,
+                "Referer" to "${IdlixConfig.origin}/",
+            ),
+        )
+        val qualities = parseHlsQualities(manifestRes.body, masterUrl)
+
+        return IdlixStream(
+            title = title.ifBlank { claimData.string("title") ?: streamInfo.string("videoId") ?: "" },
+            videoId = streamInfo.string("videoId"),
+            masterManifest = masterUrl,
+            qualities = qualities,
+            subtitles = (streamInfo["subtitles"] as? JsonArray).orEmpty().mapNotNull { element ->
+                val obj = element as? JsonObject ?: return@mapNotNull null
+                IdlixSubtitle(
+                    lang = obj.string("lang"),
+                    label = obj.string("label"),
+                    url = obj.string("path"),
+                )
+            },
+            expiresAt = streamInfo.string("expiresAt"),
+            ttlSeconds = streamInfo.long("ttlSeconds"),
+        )
+    }
+
+    // ---------- download ----------
+
+    /**
+     * Padanan download() gist pada mode streamOnly: menjalankan getStream lalu
+     * memilih kualitas (bawaan 720p, cadangan kualitas terakhir, terakhir
+     * master). Penulisan berkas MP4 (di gist memakai ffmpeg) menyusul pada
+     * tahap unduhan; fungsi ini mengembalikan data stream terpilih.
+     */
+    suspend fun download(target: IdlixTargetItem, preferredQuality: String = "720p"): IdlixDownloadSelection =
+        selectionFrom(getStream(target), preferredQuality)
+
+    suspend fun download(
+        target: String,
+        preferredQuality: String = "720p",
+        season: Int? = null,
+        episode: Int? = null,
+    ): IdlixDownloadSelection =
+        selectionFrom(getStream(target, season, episode), preferredQuality)
+
+    private fun selectionFrom(stream: IdlixStream, preferredQuality: String): IdlixDownloadSelection {
+        val selected = stream.qualities.firstOrNull {
+            it.quality.equals(preferredQuality, ignoreCase = true)
+        } ?: stream.qualities.lastOrNull()
+        val sanitizedTitle = (stream.title.ifBlank { "video" }).replace(UNSAFE_FILENAME_REGEX, "_")
+        return IdlixDownloadSelection(
+            title = stream.title,
+            filename = "$sanitizedTitle.mp4",
+            qualities = stream.qualities,
+            subtitles = stream.subtitles,
+            selectedUrl = selected?.url ?: stream.masterManifest,
+        )
+    }
+
+    // ---------- pembantu ----------
+
+    private suspend fun fetchPage(endpoint: String): IdlixPage<IdlixCatalogItem>? {
+        val root = api.requestJson(endpoint) ?: return null
+        return runCatching {
+            json.decodeFromJsonElement(IdlixPage.serializer(IdlixCatalogItem.serializer()), root)
+        }.getOrNull()
+    }
+
+    private suspend fun dataArray(endpoint: String): List<JsonElement> {
+        val root = api.requestJson(endpoint) ?: return emptyList()
+        return (root["data"] as? JsonArray)?.toList() ?: emptyList()
+    }
+
+    /** Port penguraian #EXT-X-STREAM-INF pada gist: NAME dan BANDWIDTH saja. */
+    private fun parseHlsQualities(manifestText: String, masterUrl: String): List<IdlixQuality> {
+        val qualities = mutableListOf<IdlixQuality>()
+        val lines = manifestText.split(LINE_SPLIT_REGEX)
+        for (i in lines.indices) {
+            val line = lines[i]
+            if (!line.startsWith("#EXT-X-STREAM-INF:")) continue
+            val name = NAME_REGEX.find(line)?.groupValues?.get(1) ?: "default"
+            val bandwidth = BANDWIDTH_REGEX.find(line)?.groupValues?.get(1)?.toLongOrNull()
+            val streamUrl = lines.getOrNull(i + 1)?.trim()?.takeIf { it.isNotEmpty() } ?: continue
+            qualities += IdlixQuality(
+                quality = name,
+                bandwidth = bandwidth,
+                url = resolveAgainstBase(streamUrl, masterUrl),
+            )
+        }
+        return qualities
+    }
+
+    /** Padanan new URL(relative, base).href untuk kasus HLS umum. */
+    private fun resolveAgainstBase(url: String, base: String): String {
+        if (url.startsWith("http://") || url.startsWith("https://")) return url
+        val schemeSep = base.indexOf("://")
+        if (schemeSep < 0) return url
+        val scheme = base.substring(0, schemeSep)
+        if (url.startsWith("//")) return "$scheme:$url"
+        val hostEnd = base.indexOf('/', schemeSep + 3)
+        val origin = if (hostEnd < 0) base else base.substring(0, hostEnd)
+        if (url.startsWith("/")) return origin + url
+        val directory = base.substringBefore('?').let {
+            if (it.endsWith("/")) it else it.substringBeforeLast('/') + "/"
+        }
+        return directory + url
+    }
+
+    private fun JsonObject.string(name: String): String? =
+        (this[name] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
+
+    private fun JsonObject.long(name: String): Long? {
+        val primitive = this[name] as? kotlinx.serialization.json.JsonPrimitive ?: return null
+        return primitive.longOrNull ?: primitive.contentOrNull?.toLongOrNull()
+    }
+
+    private val S_EP_REGEX = Regex("""(?:s|season\s*)(\d+)\s*(?:e|ep|eps|episode\s*)(\d+)""", RegexOption.IGNORE_CASE)
+    private val EP_ONLY_REGEX = Regex("""(?:ep|eps|episode)\s*(\d+)""", RegexOption.IGNORE_CASE)
+    private val UUID_REGEX = Regex(
+        """^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val NAME_REGEX = Regex("NAME=\"([^\"]+)\"", RegexOption.IGNORE_CASE)
+    private val BANDWIDTH_REGEX = Regex("""BANDWIDTH=(\d+)""", RegexOption.IGNORE_CASE)
+    private val LINE_SPLIT_REGEX = Regex("""\r?\n""")
+    private val UNSAFE_FILENAME_REGEX = Regex("""[/\\?%*:|"<>]""")
+}
