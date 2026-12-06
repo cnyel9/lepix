@@ -30,8 +30,6 @@ import com.nuvio.app.features.home.PosterShape
 import com.nuvio.app.features.home.components.HomePosterCard
 import com.nuvio.app.features.home.stableKey
 import com.nuvio.app.features.watching.application.WatchingState
-import com.nuvio.app.features.tmdb.TmdbMetadataService
-import com.nuvio.app.features.tmdb.TmdbSettingsRepository
 
 @Composable
 fun DetailPosterRailSection(
@@ -49,11 +47,6 @@ fun DetailPosterRailSection(
 ) {
     if (items.isEmpty()) return
     val posterCardStyle = rememberPosterCardStyleUiState()
-    val tmdbSettings by remember {
-        TmdbSettingsRepository.ensureLoaded()
-        TmdbSettingsRepository.uiState
-    }.collectAsStateWithLifecycle()
-
     Column(modifier = modifier.fillMaxWidth()) {
         NuvioShelfSection(
             title = if (showHeader) title else "",
@@ -66,11 +59,7 @@ fun DetailPosterRailSection(
             key = { item -> item.stableKey() },
         ) { item ->
             val landscape = posterCardStyle.catalogLandscapeModeEnabled || item.posterShape == PosterShape.Landscape
-            val localizedBackdrop = rememberDetailBackdrop(
-                item = item,
-                language = tmdbSettings.language,
-                enabled = landscape && (item.id.startsWith("tmdb:") || tmdbSettings.enabled && tmdbSettings.useArtwork),
-            )
+            val localizedBackdrop = DetailBackdrop()
             if (localizedBackdrop.isLoading) {
                 SkeletonPoster(
                     modifier = Modifier.width(landscapePosterWidth(posterCardStyle.widthDp)),
@@ -113,22 +102,6 @@ fun DetailPosterRailSection(
                 )
             }
     }
-}
-
-@Composable
-private fun rememberDetailBackdrop(item: MetaPreview, language: String, enabled: Boolean): DetailBackdrop {
-    var backdrop by remember(item.id, item.type, language, enabled) {
-        mutableStateOf(DetailBackdrop(isLoading = enabled))
-    }
-    LaunchedEffect(item.id, item.type, language, enabled) {
-        if (enabled) {
-            backdrop = DetailBackdrop(
-                url = TmdbMetadataService.fetchLocalizedBackdrop(item.id, item.type, language),
-                isLoading = false,
-            )
-        }
-    }
-    return backdrop
 }
 
 private data class DetailBackdrop(val url: String? = null, val isLoading: Boolean)

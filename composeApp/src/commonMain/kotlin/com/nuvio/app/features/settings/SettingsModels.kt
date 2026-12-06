@@ -206,16 +206,6 @@ internal enum class SettingsPage(
         category = SettingsCategory.Services,
         parentPage = Root,
     ),
-    TmdbEnrichment(
-        titleRes = Res.string.compose_settings_page_tmdb_enrichment,
-        category = SettingsCategory.Services,
-        parentPage = Integrations,
-    ),
-    MdbListRatings(
-        titleRes = Res.string.compose_settings_page_mdblist_ratings,
-        category = SettingsCategory.Services,
-        parentPage = Integrations,
-    ),
     Debrid(
         titleRes = Res.string.compose_settings_page_debrid,
         category = SettingsCategory.Services,
@@ -263,8 +253,6 @@ internal val SettingsPage.icon: ImageVector
         SettingsPage.Homescreen -> Icons.Default.Dashboard
         SettingsPage.MetaScreen -> Icons.Default.Description
         SettingsPage.Integrations -> Icons.Default.Link
-        SettingsPage.TmdbEnrichment -> Icons.Default.Link
-        SettingsPage.MdbListRatings -> Icons.Default.Link
         SettingsPage.Debrid -> Icons.Default.Link
         SettingsPage.TraktAuthentication -> Icons.Default.Sync
         SettingsPage.PlaybackPlayer -> Icons.Default.SmartDisplay

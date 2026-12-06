@@ -81,62 +81,6 @@ abstract class GenerateRuntimeConfigsTask : DefaultTask() {
             )
         }
 
-        outDir.resolve("com/nuvio/app/features/tmdb").apply {
-            mkdirs()
-            resolve("TmdbConfig.kt").writeText(
-                """
-                |package com.nuvio.app.features.tmdb
-                |
-                |object TmdbConfig {
-                |    const val API_KEY = "${tmdbApiKey.get()}"
-                |}
-                """.trimMargin()
-            )
-        }
-
-        outDir.resolve("com/nuvio/app/features/trakt").apply {
-            mkdirs()
-            resolve("TraktConfig.kt").writeText(
-                """
-                |package com.nuvio.app.features.trakt
-                |
-                |object TraktConfig {
-                |    const val CLIENT_ID = "${props.getProperty("TRAKT_CLIENT_ID", "")}" 
-                |    const val CLIENT_SECRET = "${props.getProperty("TRAKT_CLIENT_SECRET", "")}" 
-                |    const val REDIRECT_URI = "${props.getProperty("TRAKT_REDIRECT_URI", "nuvio://auth/trakt")}" 
-                |}
-                """.trimMargin()
-            )
-        }
-
-        outDir.resolve("com/nuvio/app/features/simkl").apply {
-            mkdirs()
-            resolve("SimklConfig.kt").writeText(
-                """
-                |package com.nuvio.app.features.simkl
-                |
-                |object SimklConfig {
-                |    const val CLIENT_ID = "${props.getProperty("SIMKL_CLIENT_ID", "")}"
-                |    const val REDIRECT_URI = "${props.getProperty("SIMKL_REDIRECT_URI", "nuvio://auth/simkl")}"
-                |    const val APP_NAME = "${props.getProperty("SIMKL_APP_NAME", "nuvio")}"
-                |}
-                """.trimMargin()
-            )
-        }
-
-        outDir.resolve("com/nuvio/app/features/mdblist").apply {
-            mkdirs()
-            resolve("MdbListConfig.kt").writeText(
-                """
-                |package com.nuvio.app.features.mdblist
-                |
-                |object MdbListConfig {
-                |    const val CLIENT_ID = "${props.getProperty("MDBLIST_CLIENT_ID", "")}"
-                |}
-                """.trimMargin()
-            )
-        }
-
         outDir.resolve("com/nuvio/app/features/player/skip").apply {
             mkdirs()
             resolve("IntroDbConfig.kt").writeText(

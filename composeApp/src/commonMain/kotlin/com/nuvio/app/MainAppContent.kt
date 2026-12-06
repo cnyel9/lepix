@@ -1548,17 +1548,6 @@ internal fun MainAppContent(
                         animatedVisibilityScope = LocalNavAnimatedContentScope.current,
                     )
                 }
-                entry<PersonDetailRoute> { route ->
-                    PersonDestination(
-                        route = route,
-                        navController = navController,
-                        sharedTransitionScope = this@SharedTransitionLayout,
-                        animatedVisibilityScope = LocalNavAnimatedContentScope.current,
-                    )
-                }
-                entry<EntityBrowseRoute> { route ->
-                    EntityDestination(route = route, navController = navController)
-                }
                 entry<StreamRoute> { route ->
                     StreamDestination(
                         route = route,

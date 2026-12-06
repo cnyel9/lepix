@@ -170,30 +170,3 @@ fun com.nuvio.app.features.details.MetaDetails.withCustomPosterUrls(
     )
 }
 
-/**
- * Applies custom poster URL overlay to all rails inside a [TmdbEntityBrowseData].
- */
-fun com.nuvio.app.features.tmdb.TmdbEntityBrowseData.withCustomPosterUrls(
-    pattern: String
-): com.nuvio.app.features.tmdb.TmdbEntityBrowseData {
-    if (pattern.isBlank()) return this
-    return copy(
-        rails = rails.map { rail ->
-            rail.copy(items = rail.items.withCustomPosterUrls(pattern))
-        }
-    )
-}
-
-/**
- * Applies custom poster URL overlay to [movieCredits] and [tvCredits]
- * inside a [PersonDetail].
- */
-fun com.nuvio.app.features.details.PersonDetail.withCustomPosterUrls(
-    pattern: String
-): com.nuvio.app.features.details.PersonDetail {
-    if (pattern.isBlank()) return this
-    return copy(
-        movieCredits = movieCredits.withCustomPosterUrls(pattern),
-        tvCredits = tvCredits.withCustomPosterUrls(pattern),
-    )
-}

@@ -2,7 +2,6 @@ package com.nuvio.app.features.player
 
 import com.nuvio.app.features.servers.ServerItemRef
 import com.nuvio.app.features.servers.ServerStreams
-import com.nuvio.app.features.tmdb.TmdbService
 import com.nuvio.app.features.tracking.TrackingMediaReference
 import com.nuvio.app.features.tracking.TrackingScrobbleAction
 import com.nuvio.app.features.tracking.TrackingScrobbleCoordinator
@@ -368,11 +367,7 @@ internal suspend fun PlayerScreenRuntime.resolveParentalGuideImdbId(): String? {
         ?.imdbId
         ?.takeIf { it.startsWith("tt") }
     if (metaImdbId != null) return metaImdbId
-    val tmdbId = candidates.firstNotNullOfOrNull(::extractParentalGuideTmdbId) ?: return null
-    return TmdbService.tmdbToImdb(
-        tmdbId = tmdbId,
-        mediaType = contentType ?: parentMetaType,
-    )
+    return null
 }
 
 internal fun PlayerScreenRuntime.flushWatchProgress(

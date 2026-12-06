@@ -11,8 +11,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.nuvio.app.features.mdblist.mdbListMessageResource
-import com.nuvio.app.features.tracking.TrackingProviderId
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.tracking.TrackingProviderRegistry
 import com.nuvio.app.features.tracking.providerId
@@ -44,8 +42,7 @@ internal fun LibraryListManagementButton() {
     state?.let { dialog ->
         LibraryListManagementDialog(
             state = dialog,
-            errorMessage = dialog.error?.takeIf { provider.providerId == TrackingProviderId.MDBLIST }
-                ?.let { stringResource(it.mdbListMessageResource()) },
+            errorMessage = null,
             tabs = provider.snapshot().tabs,
             capabilities = manager.capabilities,
             onCreate = controller::create,

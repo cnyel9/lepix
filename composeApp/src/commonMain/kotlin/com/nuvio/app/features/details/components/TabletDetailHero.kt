@@ -273,7 +273,6 @@ fun TabletDetailHero(
     meta: MetaDetails,
     showOverview: Boolean,
     showOverallRatings: Boolean,
-    isMdbListActive: Boolean,
     horizontalPadding: Dp,
     heroTrailerSourceUrl: String?,
     heroTrailerReady: Boolean,
@@ -337,20 +336,7 @@ fun TabletDetailHero(
             }
             if (showOverview) {
                 Spacer(modifier = Modifier.height(space.s20))
-                TabletHeroMetaRow(meta = meta, showImdbRating = showOverallRatings && !isMdbListActive)
-                AnimatedVisibility(
-                    visible = isMdbListActive && meta.externalRatings.isNotEmpty(),
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically(),
-                ) {
-                    Column {
-                        Spacer(modifier = Modifier.height(space.s12))
-                        DetailRatingsRow(
-                            ratings = meta.externalRatings,
-                            modifier = Modifier.widthIn(max = 520.dp),
-                        )
-                    }
-                }
+                TabletHeroMetaRow(meta = meta, showImdbRating = showOverallRatings)
             }
             if (meta.genres.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(space.s12))

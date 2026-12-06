@@ -1,4 +1,4 @@
-package com.nuvio.app.features.simkl
+package com.nuvio.app.features.settings
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.painter.Painter

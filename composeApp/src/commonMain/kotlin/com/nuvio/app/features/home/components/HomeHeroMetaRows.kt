@@ -24,7 +24,6 @@ import com.nuvio.app.core.i18n.localizedMediaStatusLabel
 import com.nuvio.app.features.details.components.DetailHeroMetaBadge
 import com.nuvio.app.features.details.components.ImdbRatingSourceLabel
 import com.nuvio.app.features.details.components.ImdbYellow
-import com.nuvio.app.features.details.components.RatingsRow
 import com.nuvio.app.features.details.components.formatOneDecimal
 import com.nuvio.app.features.details.formatRuntimeForDisplay
 import com.nuvio.app.features.home.MetaPreview
@@ -33,7 +32,6 @@ import nuvio.composeapp.generated.resources.media_movie
 import nuvio.composeapp.generated.resources.media_series
 import org.jetbrains.compose.resources.stringResource
 
-private const val HERO_RATINGS_LIMIT = 3
 
 @Composable
 internal fun HomeHeroMetaRows(
@@ -56,9 +54,8 @@ internal fun HomeHeroMetaRows(
         ?.let { localizedMediaStatusLabel(it, isSeries).uppercase() }
     val badges = listOfNotNull(item.ageRating?.trim()?.takeIf { it.isNotBlank() }, status)
     val language = item.language?.trim()?.takeIf { it.isNotBlank() }?.uppercase()
-    val ratings = if (showMdbListRatings) item.externalRatings else emptyList()
     val imdbRating = item.imdbRating?.trim()
-        ?.takeIf { showImdbRating && ratings.isEmpty() }
+        ?.takeIf { showImdbRating }
         ?.toDoubleOrNull()
         ?.takeIf { it > 0.0 }
         ?.let(::formatOneDecimal)
@@ -118,13 +115,6 @@ internal fun HomeHeroMetaRows(
                     HeroMetaText(text = it)
                 }
             }
-        }
-
-        if (ratings.isNotEmpty()) {
-            RatingsRow(
-                ratings = ratings,
-                maxItems = HERO_RATINGS_LIMIT,
-            )
         }
     }
 }
