@@ -208,7 +208,7 @@ import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.runBlocking
 
-private const val CLOUD_SERVICES_FAQ_URL = "https://nuvioapp.space/faq#common-cloud-library-and-cloud-services"
+private const val CLOUD_SERVICES_FAQ_URL = "https://github.com/cnyel9/lepix"
 
 // Upper bound for device-authorization polling when every redeem keeps throwing. Device codes
 // expire server-side within minutes (TorBox/Premiumize), so this is comfortably beyond any code's
@@ -1341,7 +1341,7 @@ private fun DebridDeviceAuthDialog(
             }
         }
         val startResult = runCatching {
-            DebridProviderApis.apiFor(provider.id)?.startDeviceAuthorization("Nuvio")
+            DebridProviderApis.apiFor(provider.id)?.startDeviceAuthorization("LePix")
         }.onFailure { error ->
             if (error is CancellationException) throw error
         }
