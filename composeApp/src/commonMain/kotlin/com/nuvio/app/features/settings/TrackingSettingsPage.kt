@@ -27,7 +27,6 @@ import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.features.library.LibrarySourceMode
 import com.nuvio.app.features.mdblist.MdbListTracker
 import com.nuvio.app.features.profiles.ProfileRepository
-import com.nuvio.app.features.simkl.SimklAnimeIdPreference
 import com.nuvio.app.features.simkl.SimklAuthUiState
 import com.nuvio.app.features.simkl.SimklConnectionMode
 import com.nuvio.app.features.tracking.TrackingProviderId
@@ -37,12 +36,12 @@ import com.nuvio.app.features.tracking.TrackingSettingsUiState
 import com.nuvio.app.features.tracking.WatchProgressSource
 import com.nuvio.app.features.tracking.effectiveLibrarySourceMode
 import com.nuvio.app.features.tracking.effectiveWatchProgressSource
-import com.nuvio.app.features.trakt.MoreLikeThisSourcePreference
-import com.nuvio.app.features.trakt.TRAKT_CONTINUE_WATCHING_DAYS_CAP_ALL
+import com.nuvio.app.features.tracking.MoreLikeThisSourcePreference
+import com.nuvio.app.features.tracking.CONTINUE_WATCHING_DAYS_CAP_ALL
 import com.nuvio.app.features.trakt.TraktAuthUiState
 import com.nuvio.app.features.trakt.TraktConnectionMode
-import com.nuvio.app.features.trakt.TraktContinueWatchingDaysOptions
-import com.nuvio.app.features.trakt.normalizeTraktContinueWatchingDaysCap
+import com.nuvio.app.features.tracking.ContinueWatchingDaysOptions
+import com.nuvio.app.features.tracking.normalizeContinueWatchingDaysCap
 import com.nuvio.app.features.watchprogress.WatchProgressSourceCoordinator
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.Res
@@ -66,19 +65,10 @@ import nuvio.composeapp.generated.resources.settings_tracking_trakt_progress_des
 import nuvio.composeapp.generated.resources.settings_tracking_trakt_progress_required
 import nuvio.composeapp.generated.resources.settings_tracking_trakt_recommendations_description
 import nuvio.composeapp.generated.resources.settings_tracking_viewing_discovery
-import nuvio.composeapp.generated.resources.settings_tracking_anime_id_dialog_subtitle
-import nuvio.composeapp.generated.resources.settings_tracking_anime_id_dialog_title
 import nuvio.composeapp.generated.resources.settings_tracking_anime_id_imdb
-import nuvio.composeapp.generated.resources.settings_tracking_anime_id_imdb_description
 import nuvio.composeapp.generated.resources.settings_tracking_anime_id_kitsu
-import nuvio.composeapp.generated.resources.settings_tracking_anime_id_kitsu_description
 import nuvio.composeapp.generated.resources.settings_tracking_anime_id_tvdb
-import nuvio.composeapp.generated.resources.settings_tracking_anime_id_tvdb_description
 import nuvio.composeapp.generated.resources.settings_tracking_anime_id_mal
-import nuvio.composeapp.generated.resources.settings_tracking_anime_id_mal_description
-import nuvio.composeapp.generated.resources.settings_tracking_anime_id_subtitle
-import nuvio.composeapp.generated.resources.settings_tracking_anime_id_title
-import nuvio.composeapp.generated.resources.settings_tracking_anime_section
 import nuvio.composeapp.generated.resources.settings_tracking_mdblist_section
 import nuvio.composeapp.generated.resources.compose_action_off
 import nuvio.composeapp.generated.resources.settings_tracking_ratings
@@ -168,20 +158,6 @@ internal fun LazyListScope.trackingSettingsContent(
                     traktConnected = true,
                     commentsEnabled = commentsEnabled,
                     onCommentsEnabledChange = onCommentsEnabledChange,
-                )
-            }
-        }
-    }
-
-    if (simklUiState.mode == SimklConnectionMode.CONNECTED) {
-        item {
-            SettingsSection(
-                title = stringResource(Res.string.settings_tracking_anime_section),
-                isTablet = isTablet,
-            ) {
-                AnimeIdPreferenceSection(
-                    isTablet = isTablet,
-                    settingsUiState = settingsUiState,
                 )
             }
         }
@@ -429,7 +405,7 @@ private fun TrackingViewingAndDiscovery(
             isTablet = isTablet,
             title = stringResource(Res.string.trakt_cw_window_title),
             subtitle = stringResource(Res.string.trakt_cw_window_subtitle),
-            selectedValue = normalizeTraktContinueWatchingDaysCap(settingsUiState.continueWatchingDaysCap),
+            selectedValue = normalizeContinueWatchingDaysCap(settingsUiState.continueWatchingDaysCap),
             options = continueWatchingOptions(),
             onSelected = TrackingSettingsRepository::setContinueWatchingDaysCap,
             onDismiss = { activePickerName = null },
@@ -589,8 +565,8 @@ private fun watchProgressSourceOptions(
 
 @Composable
 private fun continueWatchingOptions(): List<TrackingPickerOption<Int>> =
-    TraktContinueWatchingDaysOptions.map { days ->
-        val normalizedDays = normalizeTraktContinueWatchingDaysCap(days)
+    ContinueWatchingDaysOptions.map { days ->
+        val normalizedDays = normalizeContinueWatchingDaysCap(days)
         TrackingPickerOption(
             value = normalizedDays,
             title = continueWatchingDaysCapLabel(normalizedDays),
@@ -694,8 +670,8 @@ private fun moreLikeThisSourceLabel(source: MoreLikeThisSourcePreference): Strin
 
 @Composable
 private fun continueWatchingDaysCapLabel(daysCap: Int): String {
-    val normalized = normalizeTraktContinueWatchingDaysCap(daysCap)
-    return if (normalized == TRAKT_CONTINUE_WATCHING_DAYS_CAP_ALL) {
+    val normalized = normalizeContinueWatchingDaysCap(daysCap)
+    return if (normalized == CONTINUE_WATCHING_DAYS_CAP_ALL) {
         stringResource(Res.string.trakt_all_history)
     } else {
         stringResource(Res.string.trakt_days_format, normalized)
@@ -755,64 +731,15 @@ private fun MdbListLibraryListsSection(isTablet: Boolean) {
     }
 }
 
-@Composable
-private fun AnimeIdPreferenceSection(
-    isTablet: Boolean,
-    settingsUiState: TrackingSettingsUiState,
-) {
-    var showPicker by rememberSaveable { mutableStateOf(false) }
 
-    SettingsGroup(isTablet = isTablet) {
-        TrackingPreferenceActionRow(
-            title = stringResource(Res.string.settings_tracking_anime_id_title),
-            description = stringResource(Res.string.settings_tracking_anime_id_subtitle),
-            value = animeIdPreferenceLabel(settingsUiState.simklAnimeIdPreference),
-            isTablet = isTablet,
-            onClick = { showPicker = true },
-        )
-    }
 
-    if (showPicker) {
-        TrackingAdaptivePicker(
-            isTablet = isTablet,
-            title = stringResource(Res.string.settings_tracking_anime_id_dialog_title),
-            subtitle = stringResource(Res.string.settings_tracking_anime_id_dialog_subtitle),
-            selectedValue = settingsUiState.simklAnimeIdPreference,
-            options = animeIdPreferenceOptions(),
-            onSelected = TrackingSettingsRepository::setSimklAnimeIdPreference,
-            onDismiss = { showPicker = false },
-        )
-    }
-}
 
-@Composable
-private fun animeIdPreferenceOptions(): List<TrackingPickerOption<SimklAnimeIdPreference>> = listOf(
-    TrackingPickerOption(
-        value = SimklAnimeIdPreference.IMDB,
-        title = stringResource(Res.string.settings_tracking_anime_id_imdb),
-        description = stringResource(Res.string.settings_tracking_anime_id_imdb_description),
-    ),
-    TrackingPickerOption(
-        value = SimklAnimeIdPreference.MAL,
-        title = stringResource(Res.string.settings_tracking_anime_id_mal),
-        description = stringResource(Res.string.settings_tracking_anime_id_mal_description),
-    ),
-    TrackingPickerOption(
-        value = SimklAnimeIdPreference.KITSU,
-        title = stringResource(Res.string.settings_tracking_anime_id_kitsu),
-        description = stringResource(Res.string.settings_tracking_anime_id_kitsu_description),
-    ),
-    TrackingPickerOption(
-        value = SimklAnimeIdPreference.TVDB,
-        title = stringResource(Res.string.settings_tracking_anime_id_tvdb),
-        description = stringResource(Res.string.settings_tracking_anime_id_tvdb_description),
-    ),
-)
 
-@Composable
-private fun animeIdPreferenceLabel(preference: SimklAnimeIdPreference): String = when (preference) {
-    SimklAnimeIdPreference.IMDB -> stringResource(Res.string.settings_tracking_anime_id_imdb)
-    SimklAnimeIdPreference.MAL -> stringResource(Res.string.settings_tracking_anime_id_mal)
-    SimklAnimeIdPreference.KITSU -> stringResource(Res.string.settings_tracking_anime_id_kitsu)
-    SimklAnimeIdPreference.TVDB -> stringResource(Res.string.settings_tracking_anime_id_tvdb)
-}
+
+
+
+
+
+
+
+

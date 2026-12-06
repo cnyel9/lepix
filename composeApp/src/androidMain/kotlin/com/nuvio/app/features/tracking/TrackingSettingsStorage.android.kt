@@ -1,10 +1,12 @@
-package com.nuvio.app.features.trakt
+package com.nuvio.app.features.tracking
 
 import android.content.Context
 import android.content.SharedPreferences
 import com.nuvio.app.core.storage.ProfileScopedKey
 
-internal actual object TraktSettingsStorage {
+internal actual object TrackingSettingsStorage {
+    // Nama preferences dan kunci sengaja dipertahankan dari penyimpanan lama
+    // (nuvio_trakt_settings) supaya payload pengaturan pengguna tetap terbaca.
     private const val preferencesName = "nuvio_trakt_settings"
     private const val payloadKey = "trakt_settings_payload"
     private const val pendingWatchProgressSourceKey = "pending_watch_progress_source"

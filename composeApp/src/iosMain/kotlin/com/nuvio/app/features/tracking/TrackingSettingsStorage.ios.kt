@@ -1,9 +1,9 @@
-package com.nuvio.app.features.trakt
+package com.nuvio.app.features.tracking
 
 import com.nuvio.app.core.storage.ProfileScopedKey
 import platform.Foundation.NSUserDefaults
 
-internal actual object TraktSettingsStorage {
+internal actual object TrackingSettingsStorage {
     private const val payloadKey = "trakt_settings_payload"
     private const val pendingWatchProgressSourceKey = "pending_watch_progress_source"
 

@@ -6,7 +6,6 @@ import com.nuvio.app.features.home.PosterShape
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.player.skip.SimklIdResolver
 import com.nuvio.app.features.trakt.TraktPlatformClock
-import com.nuvio.app.features.trakt.TraktSettingsRepository
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -155,22 +154,6 @@ object SimklRelatedRepository {
 
     private fun resolveContentId(ids: SimklRelatedIdsDto?, type: String?): String? {
         if (ids == null) return null
-        if (type?.trim()?.lowercase() == "anime") {
-            when (TraktSettingsRepository.uiState.value.simklAnimeIdPreference) {
-                SimklAnimeIdPreference.MAL -> {
-                    ids.mal?.takeIf(String::isNotBlank)?.let { return "mal:$it" }
-                    ids.kitsu?.takeIf(String::isNotBlank)?.let { return "kitsu:$it" }
-                    ids.anidb?.takeIf(String::isNotBlank)?.let { return "anidb:$it" }
-                }
-                SimklAnimeIdPreference.KITSU -> {
-                    ids.kitsu?.takeIf(String::isNotBlank)?.let { return "kitsu:$it" }
-                    ids.mal?.takeIf(String::isNotBlank)?.let { return "mal:$it" }
-                    ids.anidb?.takeIf(String::isNotBlank)?.let { return "anidb:$it" }
-                }
-                SimklAnimeIdPreference.TVDB -> ids.tvdb?.takeIf(String::isNotBlank)?.let { return "tvdb:$it" }
-                SimklAnimeIdPreference.IMDB -> Unit
-            }
-        }
         return when {
             !ids.imdb.isNullOrBlank() -> ids.imdb
             !ids.tmdb.isNullOrBlank() -> "tmdb:${ids.tmdb}"

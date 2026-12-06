@@ -27,7 +27,7 @@ internal fun SimklSyncSnapshot.hiddenFromContinueWatchingContentIds(): Set<Strin
 private val hiddenContentIndexCache = atomic<SimklHiddenContentIndex?>(null)
 
 private fun SimklSyncSnapshot.hiddenContentIndex(): SimklHiddenContentIndex {
-    val animeIdPreference = TrackingSettingsRepository.uiState.value.simklAnimeIdPreference
+    val animeIdPreference = DEFAULT_SIMKL_ANIME_ID_PREFERENCE
     hiddenContentIndexCache.value?.let { cached ->
         if (cached.snapshot === this && cached.animeIdPreference == animeIdPreference) return cached
     }

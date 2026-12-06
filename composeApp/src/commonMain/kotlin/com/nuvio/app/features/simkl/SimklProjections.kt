@@ -254,7 +254,7 @@ internal fun SimklMedia.toTrackingExternalIds(): TrackingExternalIds = TrackingE
 )
 
 internal fun SimklMedia.canonicalContentId(): String? =
-    canonicalContentId(TrackingSettingsRepository.uiState.value.simklAnimeIdPreference)
+    canonicalContentId(DEFAULT_SIMKL_ANIME_ID_PREFERENCE)
 
 /**
  * Resolves the canonical content ID for this media entry.
@@ -315,7 +315,7 @@ internal fun SimklMedia.canonicalContentId(animeIdPreference: SimklAnimeIdPrefer
  * is emitted to prevent duplicates in continue watching and watched badge resolution.
  */
 private fun SimklMedia.alternateContentIds(): Set<String> {
-    val preference = TrackingSettingsRepository.uiState.value.simklAnimeIdPreference
+    val preference = DEFAULT_SIMKL_ANIME_ID_PREFERENCE
     return when (preference) {
         SimklAnimeIdPreference.IMDB -> buildSet {
             ids.idValue("imdb")?.takeIf(String::isNotBlank)?.let(::add)

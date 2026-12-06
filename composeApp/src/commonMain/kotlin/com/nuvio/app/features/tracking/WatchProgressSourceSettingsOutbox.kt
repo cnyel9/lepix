@@ -1,4 +1,4 @@
-package com.nuvio.app.features.trakt
+package com.nuvio.app.features.tracking
 
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
@@ -59,9 +59,9 @@ internal class WatchProgressSourceSettingsOutbox(
 
 internal object ProfileSettingsWatchSourceOutbox {
     private val delegate = WatchProgressSourceSettingsOutbox(
-        loadPayload = TraktSettingsStorage::loadPendingWatchProgressSourcePayload,
-        savePayload = TraktSettingsStorage::savePendingWatchProgressSourcePayload,
-        clearPayload = TraktSettingsStorage::clearPendingWatchProgressSourcePayload,
+        loadPayload = TrackingSettingsStorage::loadPendingWatchProgressSourcePayload,
+        savePayload = TrackingSettingsStorage::savePendingWatchProgressSourcePayload,
+        clearPayload = TrackingSettingsStorage::clearPendingWatchProgressSourcePayload,
     )
 
     fun record(
