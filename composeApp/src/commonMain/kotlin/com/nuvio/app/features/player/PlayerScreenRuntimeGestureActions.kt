@@ -186,6 +186,13 @@ internal fun PlayerScreenRuntime.setPlaybackPlaying(playing: Boolean) {
     if (playing) playerController?.play() else playerController?.pause()
 }
 
+internal fun PlayerScreenRuntime.currentPlaybackPositionMs(): Long {
+    val snapshot = playbackSnapshot
+    if (!snapshot.isPlaying || snapshot.isLoading) return snapshot.positionMs
+    val elapsedMs = playbackSnapshotMark?.elapsedNow()?.inWholeMilliseconds?.coerceIn(0L, 1_000L) ?: 0L
+    return snapshot.positionMs + (elapsedMs * snapshot.playbackSpeed).toLong()
+}
+
 internal fun PlayerScreenRuntime.seekBy(offsetMs: Long) {
     val fromMs = pendingSeekTarget
         ?.takeIf { (_, mark) -> mark.elapsedNow() < PendingSeekWindow }

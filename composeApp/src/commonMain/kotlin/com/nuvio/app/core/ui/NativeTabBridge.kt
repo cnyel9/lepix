@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.profile_already_active
 
 internal enum class NativeNavigationTab {
     Home,
@@ -198,7 +200,7 @@ fun nativeTabSelect(tabName: String) {
 private suspend fun showAlreadyActiveProfileToast(profile: NuvioProfile) {
     NuvioToastController.show(
         org.jetbrains.compose.resources.getString(
-            nuvio.composeapp.generated.resources.Res.string.profile_already_active,
+            Res.string.profile_already_active,
             profile.name,
         ),
     )

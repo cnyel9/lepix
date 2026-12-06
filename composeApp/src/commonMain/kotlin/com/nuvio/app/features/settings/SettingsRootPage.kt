@@ -53,6 +53,7 @@ internal fun LazyListScope.settingsRootContent(
                             onPageClick = onPageClick,
                         )
                     }
+                    SettingsCategory.Services -> Unit
                     SettingsCategory.System -> {
                         SettingsPageRow(
                             page = SettingsPage.Notifications,
