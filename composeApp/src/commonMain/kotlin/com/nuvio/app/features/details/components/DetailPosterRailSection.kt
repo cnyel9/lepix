@@ -59,7 +59,7 @@ fun DetailPosterRailSection(
             key = { item -> item.stableKey() },
         ) { item ->
             val landscape = posterCardStyle.catalogLandscapeModeEnabled || item.posterShape == PosterShape.Landscape
-            val localizedBackdrop = DetailBackdrop()
+            val localizedBackdrop = DetailBackdrop(isLoading = false)
             if (localizedBackdrop.isLoading) {
                 SkeletonPoster(
                     modifier = Modifier.width(landscapePosterWidth(posterCardStyle.widthDp)),
