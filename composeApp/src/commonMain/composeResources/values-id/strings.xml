@@ -380,6 +380,7 @@
     <string name="compose_profile_add_profile">Tambah Profil</string>
     <string name="compose_search_clear">Hapus pencarian</string>
     <string name="compose_search_discover_title">Temukan</string>
+    <string name="discover_trending_searches">Pencarian Trending</string>
     <string name="compose_search_empty_failed_message">Addon yang terpasang gagal menyediakan hasil pencarian yang valid.</string>
     <string name="compose_search_empty_failed_title">Pencarian gagal</string>
     <string name="compose_search_empty_no_active_addons_message">Pasang dan validasi setidaknya satu addon sebelum mencari.</string>

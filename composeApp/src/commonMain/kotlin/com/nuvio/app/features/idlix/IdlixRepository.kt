@@ -2,6 +2,7 @@ package com.nuvio.app.features.idlix
 
 import io.ktor.util.date.GMTDate
 import io.ktor.http.HttpMethod
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -34,6 +35,22 @@ object IdlixRepository {
 
     /** GET /search/trending, data apa adanya seperti gist. */
     suspend fun getTrending(): JsonObject? = api.requestJson("/search/trending")
+
+    /**
+     * Kata pencarian populer dari /search/trending. Terbukti dari Diagnostik
+     * 0.1.3: payload trending hanya {"trending": [kata, ...],
+     * "trendingDetails": [...]} dan BUKAN daftar konten, jadi kata katanya
+     * hanya layak jadi saran pencarian, bukan poster Discover.
+     */
+    suspend fun getTrendingQueries(): List<String> {
+        val root = getTrending() ?: return emptyList()
+        val words = root["trending"] as? JsonArray ?: return emptyList()
+        return words.mapNotNull { element ->
+            (element as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+        }
+    }
 
     /** Padanan getPopular(type, page) untuk satu jenis: halaman katalog terurut popularitas. */
     suspend fun getPopular(type: String = "all", page: Int = 1): IdlixPage<IdlixCatalogItem>? =
@@ -128,8 +145,16 @@ object IdlixRepository {
     /** Gist: data?.data || [], prefix movies atau series menurut type. */
     suspend fun getRelated(slugOrId: String, type: String = "movie"): List<IdlixCatalogItem> {
         val prefix = if (type == "series" || type == "tv") "series" else "movies"
-        val root = api.requestJson("/$prefix/${IdlixApi.encodePathSegment(slugOrId)}/related")
-            ?: return emptyList()
+        // Related adalah pelengkap layar detail: kegagalan jaringannya (404
+        // atau 5xx) tidak boleh menggagalkan pembangunan detail itu sendiri,
+        // jadi pengecualian transport ditelan di sini menjadi daftar kosong.
+        val root = try {
+            api.requestJson("/$prefix/${IdlixApi.encodePathSegment(slugOrId)}/related")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            null
+        } ?: return emptyList()
         val data = root["data"] as? JsonArray ?: return emptyList()
         return data.mapNotNull { element ->
             runCatching {

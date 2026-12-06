@@ -39,6 +39,8 @@ data class DiscoverCatalogOption(
 )
 
 data class DiscoverUiState(
+    /** Kata pencarian populer dari /search/trending IDLIX: saran pencarian, bukan konten. */
+    val trendingQueries: List<String> = emptyList(),
     val typeOptions: List<String> = emptyList(),
     val selectedType: String? = null,
     val catalogOptions: List<DiscoverCatalogOption> = emptyList(),

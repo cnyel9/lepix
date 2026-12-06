@@ -50,7 +50,10 @@ object FlexibleStringSerializer : KSerializer<String?> {
 
 @Serializable
 data class IdlixGenre(
-    val id: Int? = null,
+    // Id genre tidak pernah dipakai sebagai angka di app; dibuat toleran
+    // angka/string karena API ini memakai id UUID string di kontennya.
+    @Serializable(with = FlexibleStringSerializer::class)
+    val id: String? = null,
     val name: String? = null,
     val slug: String? = null,
 )
@@ -157,7 +160,9 @@ data class IdlixSearchResponse(
 
 @Serializable
 data class IdlixCastMember(
-    val id: Int? = null,
+    // Sama seperti IdlixGenre.id: toleran angka/string, tidak dipakai sebagai angka.
+    @Serializable(with = FlexibleStringSerializer::class)
+    val id: String? = null,
     val name: String? = null,
     val character: String? = null,
     val profilePath: String? = null,
@@ -203,6 +208,7 @@ data class IdlixMovieDetail(
 
 @Serializable
 data class IdlixSeason(
+    @Serializable(with = FlexibleStringSerializer::class)
     val id: String? = null,
     val seasonNumber: Int? = null,
     val name: String? = null,
@@ -239,6 +245,7 @@ data class IdlixEpisode(
 
 @Serializable
 data class IdlixSeasonDetail(
+    @Serializable(with = FlexibleStringSerializer::class)
     val id: String? = null,
     val seasonNumber: Int? = null,
     val name: String? = null,

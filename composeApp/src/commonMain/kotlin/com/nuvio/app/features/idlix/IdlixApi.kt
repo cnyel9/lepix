@@ -57,6 +57,10 @@ class IdlixApi(
     val json: Json = Json {
         ignoreUnknownKeys = true
         isLenient = true
+        // Null eksplisit pada field berdefault (genres, cast, seasons, dan
+        // sejenisnya di payload detail) tidak boleh menggagalkan decode
+        // seluruh respons; samakan dengan Json pemetaan di IdlixMetaMapping.
+        coerceInputValues = true
     }
 
     suspend fun request(

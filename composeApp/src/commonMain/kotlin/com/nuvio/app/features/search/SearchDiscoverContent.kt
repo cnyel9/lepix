@@ -3,6 +3,7 @@ package com.nuvio.app.features.search
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -11,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import com.nuvio.app.core.ui.NuvioLoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -42,9 +44,19 @@ internal fun LazyListScope.discoverContent(
     fullyWatchedSeriesKeys: Set<String> = emptySet(),
     onPosterClick: ((MetaPreview) -> Unit)? = null,
     onPosterLongClick: ((MetaPreview) -> Unit)? = null,
+    onTrendingQueryClick: ((String) -> Unit)? = null,
 ) {
     item {
         DiscoverSectionHeader(modifier = Modifier.padding(horizontal = 16.dp))
+    }
+    if (state.trendingQueries.isNotEmpty() && onTrendingQueryClick != null) {
+        item {
+            TrendingSearchesRow(
+                queries = state.trendingQueries,
+                modifier = Modifier.padding(horizontal = 16.dp),
+                onQueryClick = onTrendingQueryClick,
+            )
+        }
     }
     item {
         DiscoverFilterRow(
@@ -114,6 +126,35 @@ internal fun LazyListScope.discoverContent(
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrendingSearchesRow(
+    queries: List<String>,
+    onQueryClick: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier) {
+        Text(
+            text = stringResource(Res.string.discover_trending_searches),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            queries.forEach { word ->
+                SuggestionChip(
+                    onClick = { onQueryClick(word) },
+                    label = { Text(word) },
+                )
             }
         }
     }

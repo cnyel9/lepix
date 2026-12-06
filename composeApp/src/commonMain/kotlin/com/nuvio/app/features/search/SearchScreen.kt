@@ -327,6 +327,7 @@ fun SearchScreen(
                     fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
                     onPosterClick = onPosterClick,
                     onPosterLongClick = onPosterLongClick,
+                    onTrendingQueryClick = { word -> query = word },
                 )
             } else {
                 val normalizedQuery = query.trim()

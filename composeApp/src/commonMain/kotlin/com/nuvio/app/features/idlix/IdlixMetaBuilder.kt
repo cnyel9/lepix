@@ -123,8 +123,17 @@ object IdlixMetaBuilder {
         val seriesKeys = listOf(key, detail.detailKey, detail.id).distinct()
         val videos = mutableListOf<MetaVideo>()
         for (season in seasonNumbers) {
-            val response = IdlixRepository.getSeasonEpisodes(detail.detailKey, season)
-                ?: continue
+            // Satu season yang gagal diambil (endpoint season menjawab error)
+            // tidak boleh menggagalkan seluruh detail series; season itu
+            // dilewati, detail tetap tampil dengan season yang berhasil.
+            val response = try {
+                IdlixRepository.getSeasonEpisodes(detail.detailKey, season)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                log.e(e) { "IDLIX season episodes failed key=$key season=$season" }
+                null
+            } ?: continue
             response.episodeList.forEachIndexed { index, episode ->
                 val episodeNumber = episode.episodeNumber
                 videos += MetaVideo(

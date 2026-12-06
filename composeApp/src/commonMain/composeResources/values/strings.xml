@@ -492,6 +492,7 @@
     <string name="compose_profile_add_profile">Add Profile</string>
     <string name="compose_search_clear">Clear search</string>
     <string name="compose_search_discover_title">Discover</string>
+    <string name="discover_trending_searches">Trending Searches</string>
     <string name="compose_search_empty_failed_message">Installed addons failed to return valid search results.</string>
     <string name="compose_search_empty_failed_title">Search failed</string>
     <string name="compose_search_empty_no_active_addons_message">Enable or add an addon before searching.</string>

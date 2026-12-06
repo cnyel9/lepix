@@ -5,9 +5,9 @@ import com.nuvio.app.features.addons.ManagedAddon
 import com.nuvio.app.features.catalog.CatalogTarget
 import com.nuvio.app.features.home.HomeCatalogSection
 import com.nuvio.app.features.home.MetaPreview
+import com.nuvio.app.features.home.stableKey
 import com.nuvio.app.features.idlix.IdlixPlaybackRegistry
 import com.nuvio.app.features.idlix.IdlixRepository
-import com.nuvio.app.features.idlix.extractIdlixMetaPreviews
 import com.nuvio.app.features.idlix.toMetaPreview
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -152,7 +152,7 @@ object SearchRepository {
         addons: List<ManagedAddon>,
         forceRefresh: Boolean = false,
     ) {
-        val requestKey = "idlix:trending"
+        val requestKey = "idlix:discover"
         if (canReuseRequestState(forceRefresh, requestKey, lastDiscoverRequestKey)) {
             val current = _discoverUiState.value
             log.d {
@@ -173,29 +173,46 @@ object SearchRepository {
 
         activeDiscoverJob = scope.launch {
             try {
-                val trending = extractIdlixMetaPreviews(IdlixRepository.getTrending(), 120)
-                discoverCache = trending
+                // Isi Discover adalah konten asli dari Popular dan Latest.
+                // getTrending IDLIX terbukti (Diagnostik 0.1.3) hanya berisi
+                // kata pencarian populer, jadi kata katanya hanya jadi saran
+                // pencarian, tidak lagi dipetakan sebagai poster.
+                val popularAll = IdlixRepository.getPopularAll(page = 1)
+                val latestMovies = IdlixRepository.getLatestMovies(page = 1)?.data.orEmpty()
+                val latestSeries = IdlixRepository.getLatestSeries(page = 1)?.data.orEmpty()
+                val seenKeys = mutableSetOf<String>()
+                val content = buildList {
+                    (popularAll.movies + popularAll.series + latestMovies + latestSeries)
+                        .forEach { item ->
+                            val preview = item.toMetaPreview() ?: return@forEach
+                            if (seenKeys.add(preview.stableKey())) add(preview)
+                        }
+                }
+                discoverCache = content
 
-                val genreOptions = trending
+                val trendingQueries = runCatching { IdlixRepository.getTrendingQueries() }
+                    .getOrDefault(emptyList())
+
+                val genreOptions = content
                     .flatMap { item -> item.genres }
                     .map { genre -> genre.trim() }
                     .filter { genre -> genre.isNotEmpty() }
                     .distinct()
                     .sorted()
                 val option = DiscoverCatalogOption(
-                    key = "idlix:trending",
+                    key = "idlix:discover",
                     addonName = "IDLIX",
                     manifestUrl = "",
                     type = "all",
-                    catalogId = "trending",
-                    catalogName = "Trending",
+                    catalogId = "discover",
+                    catalogName = "Populer & Terbaru",
                     genreOptions = genreOptions,
                     genreRequired = false,
                     supportsPagination = false,
                 )
                 discoverSources = listOf(option)
 
-                val typeOptions = listOf("all") + trending
+                val typeOptions = listOf("all") + content
                     .map { item -> item.type }
                     .distinct()
                     .sortedBy { type -> type.typeSortKey() }
@@ -209,6 +226,7 @@ object SearchRepository {
                 )
 
                 _discoverUiState.value = DiscoverUiState(
+                    trendingQueries = trendingQueries,
                     typeOptions = typeOptions,
                     selectedType = selectedType,
                     catalogOptions = discoverSources,
@@ -225,11 +243,11 @@ object SearchRepository {
                     errorMessage = null,
                 )
                 DiscoverSelectionStorage.saveCatalogKey(option.key)
-                log.d { "Discover trending loaded items=${trending.size} genres=${genreOptions.size}" }
+                log.d { "Discover loaded items=${content.size} genres=${genreOptions.size} trending=${trendingQueries.size}" }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                log.e(error) { "IDLIX discover trending failed" }
+                log.e(error) { "IDLIX discover failed" }
                 val latest = _discoverUiState.value
                 _discoverUiState.value = latest.copy(
                     items = emptyList(),
@@ -330,8 +348,8 @@ object SearchRepository {
 
     fun loadMoreDiscover() {
         val current = _discoverUiState.value
-        // Trending IDLIX dimuat sekali penuh ke cache lokal dan nextSkip
-        // selalu null, jadi tidak ada halaman lanjutan yang dimuat.
+        // Konten Discover IDLIX dimuat sekali penuh ke cache lokal dan
+        // nextSkip selalu null, jadi tidak ada halaman lanjutan yang dimuat.
         if (current.isLoading || current.nextSkip == null) return
     }
 

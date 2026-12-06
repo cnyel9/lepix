@@ -75,10 +75,15 @@ fun IdlixSearchItem.toMetaPreview(): MetaPreview? {
  *
  * Aturannya: objek yang memuat array anak berisi objek (bentuk seksi,
  * koleksi, atau pembungkus daftar) WAJIB dilewati sebagai item dan hanya
- * dituruni isinya. Objek tanpa array anak semacam itu hanya dibaca sebagai
- * item bila punya id dan minimal satu penanda konten (posterPath,
- * backdropPath, contentType, voteAverage, releaseDate, firstAirDate).
- * Objek lain dituruni generik.
+ * dituruni isinya. Objek pembungkus item homepage ({"id": uuidPembungkus,
+ * "contentType": ..., "content": {item asli}}) juga tidak pernah dibaca
+ * sebagai item: yang dibaca adalah objek di field "content" nya, karena id
+ * navigasi wajib slug item asli, bukan uuid pembungkus (terbukti dari
+ * Diagnostik 0.1.3: endpoint detail menjawab 200 dengan slug, dan layar
+ * detail yang membawa id bukan slug gagal). Objek tanpa array anak semacam
+ * itu hanya dibaca sebagai item bila punya id dan minimal satu penanda
+ * konten (posterPath, backdropPath, contentType, voteAverage, releaseDate,
+ * firstAirDate). Objek lain dituruni generik.
  *
  * Satu titik asumsi yang tersisa: nama key array item di dalam seksi
  * homepage tidak terbaca dari gist, jadi penurunan dilakukan ke semua
@@ -115,6 +120,22 @@ private fun collectContentItems(
             collectContentItems(child, depth + 1, seen, out, maxItems)
         }
         is JsonObject -> {
+            // Item homepage bisa terbungkus: {"id": uuidPembungkus,
+            // "contentType": ..., "content": {item asli berslug}}. Pembungkus
+            // BUKAN item (id nya bukan id konten dan tidak punya slug), jadi
+            // jangan pernah dibaca sebagai item; turun ke "content" nya.
+            // contentType pembungkus dipakai sebagai petunjuk tipe bila item
+            // di dalamnya tidak membawanya.
+            val wrapped = element["content"] as? JsonObject
+            if (wrapped != null) {
+                val inner = if (!wrapped.containsKey("contentType") && element.containsKey("contentType")) {
+                    JsonObject(wrapped + ("contentType" to element.getValue("contentType")))
+                } else {
+                    wrapped
+                }
+                collectContentItems(inner, depth + 1, seen, out, maxItems)
+                return
+            }
             if (!hasChildObjectArray(element) && isContentObject(element)) {
                 val preview = decodePreview(element)
                 if (preview != null && seen.add(preview.stableKey())) {
@@ -149,12 +170,15 @@ private fun isContentObject(obj: JsonObject): Boolean =
 private fun decodePreview(element: JsonElement): MetaPreview? {
     val obj = element as? JsonObject ?: return null
     if (!obj.containsKey("id")) return null
+    // Kedua bentuk dicoba sampai ada yang menghasilkan preview: decode yang
+    // berhasil tapi tanpa judul (misalnya objek pembungkus) tidak boleh
+    // menghalangi percobaan bentuk berikutnya.
     runCatching {
         idlixMappingJson.decodeFromJsonElement(IdlixSearchItem.serializer(), obj)
-    }.getOrNull()?.let { return it.toMetaPreview() }
+    }.getOrNull()?.toMetaPreview()?.let { return it }
     runCatching {
         idlixMappingJson.decodeFromJsonElement(IdlixCatalogItem.serializer(), obj)
-    }.getOrNull()?.let { return it.toMetaPreview() }
+    }.getOrNull()?.toMetaPreview()?.let { return it }
     return null
 }
 
