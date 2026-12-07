@@ -58,8 +58,11 @@ data class IdlixRawResponse(
  * Identitas sesi meniru aplikasi resmi: semua request ke host API membawa
  * header X-Idlix-Device (android_id) dan cookie dari IdlixCookieJar
  * persisten, dan semua Set-Cookie respons API ditangkap kembali ke jar itu.
- * Authorization hanya dipasang bila ada access token sesi tersimpan
- * (jalur login resmi); tidak ada bootstrap sebelum putar.
+ * Autentikasi murni cookie persis klien resmi (access_token, refresh_token,
+ * has_session, has_access, did): header Authorization Bearer TIDAK pernah
+ * dipasang, karena klien resmi tidak mengenalnya (nol temuan Bearer di
+ * DEX) dan server menolak request ber-Bearer dengan HTTP 403. Tidak ada
+ * bootstrap sebelum putar.
  */
 class IdlixApi(
     private val client: HttpClient = createApiHttpClient(),
@@ -126,15 +129,12 @@ class IdlixApi(
             header("Accept", "application/json")
             if (isApiHost) {
                 deviceIdHeader()?.let { header("X-Idlix-Device", it) }
-                val token = IdlixSession.accessToken
-                val callerHasAuthorization = headers.keys.any {
-                    it.equals("Authorization", ignoreCase = true)
-                }
-                if (!token.isNullOrBlank() && !callerHasAuthorization) {
-                    header("Authorization", "Bearer $token")
-                }
             }
             headers.forEach { (name, value) ->
+                // Header Authorization dari pemanggil mana pun dibuang:
+                // sesi resmi murni cookie, dan Bearer asing terbukti
+                // membuat server membalas HTTP 403 bahkan pada detail.
+                if (name.equals("Authorization", ignoreCase = true)) return@forEach
                 if (!name.equals("Cookie", ignoreCase = true)) header(name, value)
             }
             if (!mergedCookie.isNullOrBlank()) header("Cookie", mergedCookie)

@@ -10,10 +10,11 @@ package com.nuvio.app.features.idlix
  * server mengirim access token dan refresh token sebagai cookie sesi
  * (access_token, refresh_token) pada respons POST auth/login, persis
  * cara resmi. Token disimpan persisten di IdlixSessionStorage sebagai
- * salinan eksplisit untuk Authorization dan status UI, sementara cookie
+ * salinan eksplisit untuk status UI dan pemicu refresh, sementara cookie
  * aslinya tetap hidup di IdlixCookieJar dan ikut terkirim pada semua
- * request API. Refresh berjalan cookie-driven lewat POST auth/refresh
- * dari IdlixApi saat respons 401, bukan bootstrap.
+ * request API; header Authorization tidak pernah dikirim, persis resmi.
+ * Refresh berjalan cookie-driven lewat POST auth/refresh dari IdlixApi
+ * saat respons 401, bukan bootstrap.
  */
 object IdlixSession {
     private var loaded = false
@@ -100,23 +101,24 @@ object IdlixSession {
     }
 
     /**
-     * Baris identitas sesi untuk jejak Diagnostik: status login, status
-     * X-Idlix-Device, jumlah dan nama cookie dalam jar (nama saja, nilai
-     * tidak pernah dicetak), dan status Authorization.
+     * Baris identitas sesi untuk jejak Diagnostik: status sesi (Tamu atau
+     * Masuk sebagai label akun), status X-Idlix-Device, dan jumlah serta
+     * nama cookie dalam jar (nama saja, nilai tidak pernah dicetak).
+     * Baris Authorization lama dibuang karena sesi resmi murni cookie dan
+     * LePix tidak lagi mengirim Bearer sama sekali.
      */
     fun identityLines(): List<String> {
         val cookieNames = IdlixCookieJar.cookieNames()
         val sessionLine = if (isLoggedIn) {
-            "sesi -> masuk IDLIX sebagai ${accountLabel ?: "akun tanpa label"}"
+            "sesi -> Masuk sebagai ${accountLabel ?: "akun tanpa label"}"
         } else {
-            "sesi -> tamu tanpa bootstrap (klien resmi tidak memanggil auth/refresh sebelum putar)"
+            "sesi -> Tamu (tanpa bootstrap, klien resmi tidak memanggil auth/refresh sebelum putar)"
         }
         return listOf(
             sessionLine,
             "identitas -> X-Idlix-Device ${if (IdlixApi.deviceIdHeader() != null) "terpasang" else "tidak terpasang"}, " +
                 "cookie jar ${IdlixCookieJar.count()} cookie" +
                 (if (cookieNames.isEmpty()) "" else " (${cookieNames.joinToString(", ")})"),
-            "identitas -> Authorization ${if (accessToken != null) "terpasang" else "tidak ada"}",
         )
     }
 }

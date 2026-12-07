@@ -189,6 +189,7 @@ internal fun LazyListScope.idlixDiagnosticsContent(
             statusText = null
             scope.launch {
                 try {
+                    val detailSteps = IdlixRepository.traceDetailSample(slug)
                     val contentId = IdlixPlaybackRegistry.contentIdFor(slug)
                         ?: IdlixRepository.getMovieDetail(slug)?.id
                         ?: slug
@@ -196,7 +197,7 @@ internal fun LazyListScope.idlixDiagnosticsContent(
                     bodyText = (listOf(
                         "===== Uji Rantai Putar =====\n" +
                             "movie: $slug -> contentId: $contentId",
-                    ) + steps).joinToString(separator = "\n")
+                    ) + detailSteps + steps).joinToString(separator = "\n")
                     statusText = if (steps.lastOrNull()?.startsWith("GAGAL:") == true) {
                         "Uji rantai putar GAGAL - ${steps.size} tahap"
                     } else {

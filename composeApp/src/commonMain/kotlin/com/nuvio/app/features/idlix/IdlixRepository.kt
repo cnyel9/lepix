@@ -312,14 +312,43 @@ object IdlixRepository {
     ): IdlixStream = resolveStream(contentType, contentId, title)
 
     /**
+     * Contoh request detail untuk Diagnostik: satu GET detail film contoh
+     * yang mencatat nama cookie yang benar benar terkirim pada request itu
+     * (dari header Cookie gabungan jar yang dipakai IdlixApi) dan hasilnya.
+     * Kegagalan HTTP mencetak status dan potongan isi respons, sama seperti
+     * tahap lain pada jejak, supaya penolakan detail terbaca sebabnya.
+     */
+    suspend fun traceDetailSample(slug: String): List<String> {
+        val steps = mutableListOf<String>()
+        val endpoint = "/movies/${IdlixApi.encodePathSegment(slug)}"
+        val sentCookieNames = IdlixCookieJar.cookieNames()
+        steps += "detail contoh -> GET $endpoint"
+        steps += "detail contoh -> Cookie terkirim: " +
+            if (sentCookieNames.isEmpty()) "tidak ada" else sentCookieNames.joinToString(", ")
+        try {
+            val res = api.request(endpoint)
+            steps += "detail contoh -> HTTP ${res.status}"
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: IdlixHttpException) {
+            steps += "detail contoh -> HTTP ${e.status}: ${idlixTraceSnippet(e.body)}"
+        } catch (e: Throwable) {
+            val message = e.message?.lineSequence()?.firstOrNull()?.trim().orEmpty()
+            steps += "detail contoh -> gagal: ${if (message.isEmpty()) (e::class.simpleName ?: "Error") else message.take(200)}"
+        }
+        return steps
+    }
+
+    /**
      * Jejak tahap resolveStream untuk Diagnostik: menjalankan alur stream
      * penuh sambil mengumpulkan baris tahap dari onStep. Pengecualian tidak
      * dilempar ulang; baris terakhir menjadi "GAGAL: <pesan ringkas>".
      *
-     * Jejak membuka dengan identitas sesi (status X-Idlix-Device, jumlah
-     * dan nama cookie dalam jar, status Authorization) sebagai pengganti
-     * tahap bootstrap yang dicabut: klien resmi tidak punya bootstrap
-     * sebelum putar, jadi tidak ada tahap sesi lain yang perlu ditiru.
+     * Jejak membuka dengan identitas sesi (status sesi Tamu atau Masuk,
+     * status X-Idlix-Device, jumlah dan nama cookie dalam jar) sebagai
+     * pengganti tahap bootstrap yang dicabut: klien resmi tidak punya
+     * bootstrap sebelum putar, jadi tidak ada tahap sesi lain yang perlu
+     * ditiru.
      */
     suspend fun traceStream(
         contentType: String,
@@ -448,8 +477,8 @@ object IdlixRepository {
             onStep(
                 "claim -> header: User-Agent terpasang, " +
                     "X-Idlix-Device ${if (IdlixApi.deviceIdHeader() != null) "terpasang" else "tidak terpasang"}, " +
-                    "Authorization ${if (IdlixSession.accessToken != null) "ada" else "tidak ada"}, " +
-                    "Cookie: ${if (claimCookieNames.isEmpty()) "tidak ada" else claimCookieNames.joinToString(", ")}",
+                    "tanpa Authorization (sesi murni cookie), " +
+                    "Cookie terkirim: ${if (claimCookieNames.isEmpty()) "tidak ada" else claimCookieNames.joinToString(", ")}",
             )
             onStep(
                 "claim -> body field: " +
