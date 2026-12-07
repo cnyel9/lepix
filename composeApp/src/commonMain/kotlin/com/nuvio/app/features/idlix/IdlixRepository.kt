@@ -241,9 +241,28 @@ object IdlixRepository {
                 title = target.name ?: target.title ?: "",
             )
         }
-        val contentType = if (target.contentType == "tv_series") "series" else (target.contentType ?: "movie")
+        if (target.contentType == "tv_series" || target.contentType == "series") {
+            // Path play-info resmi hanya mengenal teks "movie" dan
+            // "episode"; tidak ada play-info untuk series utuh. Target
+            // series tanpa episode dipecah ke episode pertamanya, sama
+            // seperti cabang series pada getStream teks di bawah.
+            val detailKey = target.slug ?: target.id
+            val seriesDetail = getSeriesDetail(detailKey)
+                ?: throw IdlixException("Target not found for series: $detailKey")
+            val episodes = getSeasonEpisodes(seriesDetail.detailKey, 1)?.episodeList.orEmpty()
+            val episodeItem = episodes.firstOrNull()
+                ?: throw IdlixException("No episodes found for series: $detailKey")
+            val episodeNumber = episodeItem.episodeNumber ?: 1
+            val title = "${seriesDetail.title} S01" +
+                "E${episodeNumber.toString().padStart(2, '0')} - ${episodeItem.name}"
+            return resolveStream(
+                contentType = "episode",
+                contentId = episodeItem.id,
+                title = title,
+            )
+        }
         return resolveStream(
-            contentType = contentType,
+            contentType = "movie",
             contentId = target.id,
             title = target.title ?: "",
         )
@@ -297,11 +316,10 @@ object IdlixRepository {
      * penuh sambil mengumpulkan baris tahap dari onStep. Pengecualian tidak
      * dilempar ulang; baris terakhir menjadi "GAGAL: <pesan ringkas>".
      *
-     * Jejak selalu membuka dengan dua blok bootstrap: catatan persisten
-     * bootstrap terakhir (yang mungkin berjalan saat percobaan putar biasa)
-     * lalu bootstrap SEGAR yang dipanggil ulang khusus jejak ini, supaya
-     * status HTTP dan isi tiap tahap sesi terbaca, bukan hanya tanda
-     * "sudah dilakukan sesi ini".
+     * Jejak membuka dengan identitas sesi (status X-Idlix-Device, jumlah
+     * dan nama cookie dalam jar, status Authorization) sebagai pengganti
+     * tahap bootstrap yang dicabut: klien resmi tidak punya bootstrap
+     * sebelum putar, jadi tidak ada tahap sesi lain yang perlu ditiru.
      */
     suspend fun traceStream(
         contentType: String,
@@ -309,23 +327,12 @@ object IdlixRepository {
         title: String = "",
     ): List<String> {
         val steps = mutableListOf<String>()
-        val stored = IdlixSession.lastBootstrapRecordLines()
-        if (stored.isNotEmpty()) {
-            steps += "bootstrap tersimpan (larian terakhir sebelum jejak ini):"
-            stored.forEach { line -> steps += "  $line" }
-        }
         try {
-            IdlixSession.runFreshBootstrap(api) { step -> steps += step }
             resolveStream(
                 contentType = contentType,
                 contentId = contentId,
                 title = title,
-                onStep = { step ->
-                    // Bootstrap segar sudah dicetak di atas; baris tanda
-                    // dari ensureBootstrapped di dalam resolveStream dibuang
-                    // supaya jejak tidak menampilkan dua versi bootstrap.
-                    if (!step.startsWith("bootstrap -> sudah dilakukan")) steps += step
-                },
+                onStep = { step -> steps += step },
             )
         } catch (e: CancellationException) {
             throw e
@@ -352,25 +359,27 @@ object IdlixRepository {
         title: String,
         onStep: (String) -> Unit = {},
     ): IdlixStream {
-        // Bootstrap sesi tamu lebih dulu, meniru urutan resmi: konteks sesi
-        // (cookie jar dan identitas perangkat) harus sudah terpasang sebelum
-        // play-info pertama, karena claim menolak sesi tanpa konteks itu.
-        // Kegagalan bootstrap tidak menggagalkan alur ini.
-        IdlixSession.ensureBootstrapped(api, onStep)
-        onStep(
-            "identitas -> X-Idlix-Device ${if (IdlixApi.deviceIdHeader() != null) "terpasang" else "tidak terpasang"}, " +
-                "cookie tersimpan ${IdlixCookieJar.count()}, " +
-                "Authorization ${if (IdlixSession.accessToken != null) "terpasang" else "tidak ada"}",
-        )
+        // Segmen contentType path play-info resmi hanya teks "movie" atau
+        // "episode"; nilai lain ditolak di sini supaya tidak ada jalur
+        // yang mengirim segmen di luar pola resmi.
+        val playInfoType = when (contentType) {
+            "movie", "episode" -> contentType
+            else -> throw IdlixException("Unsupported play-info contentType: $contentType")
+        }
+        // Tanpa bootstrap: meniru klien resmi, konteks sesi (cookie jar
+        // sejak aplikasi start, X-Idlix-Device, User-Agent) sudah terpasang
+        // oleh IdlixApi pada setiap request, jadi play-info bisa langsung
+        // dipanggil. Identitas sesi dicetak untuk Diagnostik.
+        IdlixSession.identityLines().forEach(onStep)
 
         // Bungkus play-info supaya kegagalan HTTP-nya tercatat sebagai
         // tahap Diagnostik (status dan potongan isi) sebelum dilempar ulang;
         // perilaku putar tidak berubah.
         suspend fun fetchPlayInfo(): IdlixRawResponse =
             try {
-                api.request("/watch/play-info/$contentType/$contentId")
+                api.request("/watch/play-info/$playInfoType/$contentId")
             } catch (e: IdlixHttpException) {
-                onStep("play-info $contentType/$contentId -> HTTP ${e.status}: ${idlixTraceSnippet(e.body)}")
+                onStep("play-info $playInfoType/$contentId -> HTTP ${e.status}: ${idlixTraceSnippet(e.body)}")
                 throw e
             }
 
@@ -382,9 +391,9 @@ object IdlixRepository {
         // pengulangan; sesudah itu menyerah dengan IdlixException.
         var pendingRepeats = 0
         while (playInfo?.string("kind") == "pending") {
-            onStep("play-info $contentType/$contentId -> HTTP ${playInfoRes.status}, kind pending")
+            onStep("play-info $playInfoType/$contentId -> HTTP ${playInfoRes.status}, kind pending")
             if (pendingRepeats >= 3) {
-                throw IdlixException("Play info still pending for $contentType/$contentId")
+                throw IdlixException("Play info still pending for $playInfoType/$contentId")
             }
             pendingRepeats++
             val pending = playInfo ?: break
@@ -402,21 +411,26 @@ object IdlixRepository {
         }
 
         if (playInfo == null) {
-            throw IdlixException("Failed to obtain play info for $contentType/$contentId")
+            throw IdlixException("Failed to obtain play info for $playInfoType/$contentId")
         }
         val kind = playInfo.string("kind")
-        onStep("play-info $contentType/$contentId -> HTTP ${playInfoRes.status}, kind ${kind ?: "tanpa kind"}")
+        onStep("play-info $playInfoType/$contentId -> HTTP ${playInfoRes.status}, kind ${kind ?: "tanpa kind"}")
         if (playInfo.string("gateToken") == null && playInfo.string("claim") == null) {
-            throw IdlixException("Failed to obtain play info for $contentType/$contentId")
+            throw IdlixException("Failed to obtain play info for $playInfoType/$contentId")
         }
 
         var claimData: JsonObject
         val isGate = kind == "gate" || (kind != "pentos" && playInfo.string("gateToken") != null)
         if (isGate) {
+            // Masa gate resmi dijalani lokal murni: hitung mundur dari
+            // unlockAt dikurangi serverNow pada respons play-info yang
+            // sama, tanpa konstanta tidur lepas warisan gist dan tanpa
+            // buffer tambahan, lalu claim dikirim tepat saat gerbang
+            // terbuka.
             val unlockAt = playInfo.long("unlockAt") ?: 0L
             val serverNow = playInfo.long("serverNow") ?: GMTDate().timestamp
-            val waitMs = maxOf(0L, unlockAt - serverNow) + 500L
-            onStep("gate -> tunggu ${waitMs}ms sebelum claim")
+            val waitMs = maxOf(0L, unlockAt - serverNow)
+            onStep("gate -> tunggu ${waitMs}ms sebelum claim (unlockAt - serverNow)")
             if (waitMs > 0) delay(waitMs)
 
             val claimBody = buildJsonObject {

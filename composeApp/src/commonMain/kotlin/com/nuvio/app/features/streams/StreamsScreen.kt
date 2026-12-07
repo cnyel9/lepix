@@ -452,10 +452,25 @@ private fun MobileStreamsLayout(
                         )
                     }
                 } else {
-                    MovieHeroBlock(
-                        title = title,
-                        logo = logo,
-                    )
+                    // Samakan dengan cabang episode: header film selalu
+                    // memakai artwork backdrop (atau poster) sebagai latar
+                    // blok judul di semua keadaan (memuat, terisi, gagal,
+                    // kosong), bukan hitam flat tanpa artwork. Dulu cabang
+                    // film hanya menggambar teks judul, jadi layar stream
+                    // film yang gagal tampil kosong flat sementara episode
+                    // mempertahankan header backdrop lengkap.
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        EpisodeHeaderArtwork(
+                            imageUrl = heroArtwork,
+                            cinematic = cinematic,
+                            blurred = false,
+                            modifier = Modifier.matchParentSize(),
+                        )
+                        MovieHeroBlock(
+                            title = title,
+                            logo = logo,
+                        )
+                    }
                 }
                 if ((resumePositionMs != null && resumePositionMs > 0L) || (resumeProgressFraction != null && resumeProgressFraction > 0f)) {
                     ResumeBanner(

@@ -17,8 +17,10 @@ data class IdlixStoredCookie(
 )
 
 /**
- * Cookie jar persisten meniru StoredCookieJar aplikasi resmi IDLIX: semua
- * Set-Cookie dari api.idlixku.com disimpan, diserialisasi ke
+ * Cookie jar persisten meniru StoredCookieJar aplikasi resmi IDLIX: satu
+ * jar tunggal untuk SEMUA request ke api.idlixku.com sejak aplikasi start
+ * (katalog, homepage, detail, dan jalur putar lewat IdlixApi yang sama),
+ * semua Set-Cookie dari host API disimpan, diserialisasi ke
  * IdlixSessionStorage, dan dikirim kembali pada request berikutnya, lintas
  * restart aplikasi. Inilah konteks sesi yang mengikat play-info dan claim;
  * sebelumnya LePix hanya meneruskan did dari respons play-info yang sama
@@ -30,6 +32,16 @@ object IdlixCookieJar {
 
     private var loaded = false
     private val cookies = LinkedHashMap<String, IdlixStoredCookie>()
+
+    /**
+     * Muat cookie tersimpan sejak aplikasi start (dipanggil MainActivity
+     * sesudah IdlixSessionStorage.initialize), supaya jar sudah berisi
+     * konteks sesi sebelum request API pertama, bukan baru dimuat malas
+     * di tengah request.
+     */
+    fun initialize() {
+        ensureLoaded()
+    }
 
     private fun ensureLoaded() {
         if (loaded) return

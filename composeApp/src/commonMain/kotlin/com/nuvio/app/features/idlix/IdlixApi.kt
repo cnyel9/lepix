@@ -58,7 +58,8 @@ data class IdlixRawResponse(
  * Identitas sesi meniru aplikasi resmi: semua request ke host API membawa
  * header X-Idlix-Device (android_id) dan cookie dari IdlixCookieJar
  * persisten, dan semua Set-Cookie respons API ditangkap kembali ke jar itu.
- * Authorization dipasang bila bootstrap tamu menghasilkan access token.
+ * Authorization hanya dipasang bila ada access token sesi tersimpan
+ * (jalur login resmi); tidak ada bootstrap sebelum putar.
  */
 class IdlixApi(
     private val client: HttpClient = createApiHttpClient(),

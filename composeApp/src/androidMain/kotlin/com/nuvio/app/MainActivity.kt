@@ -29,6 +29,7 @@ import com.nuvio.app.features.membership.MemberAssetStorage
 import com.nuvio.app.features.library.LibraryStorage
 import com.nuvio.app.features.details.MetaScreenSettingsStorage
 import com.nuvio.app.features.home.HomeCatalogSettingsStorage
+import com.nuvio.app.features.idlix.IdlixCookieJar
 import com.nuvio.app.features.idlix.IdlixSessionStorage
 import com.nuvio.app.features.idlix.IdlixTvState
 import com.nuvio.app.features.mdblist.MdbListSettingsStorage
@@ -105,6 +106,7 @@ open class MainActivity : AppCompatActivity() {
         HomeCatalogSettingsStorage.initialize(applicationContext)
         IdlixTvState.initialize(applicationContext)
         IdlixSessionStorage.initialize(applicationContext)
+        IdlixCookieJar.initialize()
         PlayerSettingsStorage.initialize(applicationContext)
         PlayerTrackPreferenceStorage.initialize(applicationContext)
         P2pSettingsStorage.initialize(applicationContext)
