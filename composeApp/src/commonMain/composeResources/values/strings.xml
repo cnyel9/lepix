@@ -583,6 +583,8 @@
     <string name="settings_idlix_account_identifier_label">Email or username</string>
     <string name="settings_idlix_account_password_label">Password</string>
     <string name="settings_idlix_account_status_signed_in">Signed in</string>
+    <string name="settings_idlix_login_cookies_label">Login Set-Cookie</string>
+    <string name="settings_idlix_login_cookies_dropped_label">Dropped (outside whitelist)</string>
     <string name="settings_idlix_account_status_guest">Guest (not signed in)</string>
     <string name="settings_advanced_remember_last_profile">Remember Last Profile</string>
     <string name="settings_advanced_remember_last_profile_description">Remember last selected profile at startup</string>

@@ -1277,6 +1277,8 @@
     <string name="settings_idlix_account_identifier_label">Email atau nama pengguna</string>
     <string name="settings_idlix_account_password_label">Kata sandi</string>
     <string name="settings_idlix_account_status_signed_in">Sudah masuk</string>
+    <string name="settings_idlix_login_cookies_label">Set-Cookie saat login</string>
+    <string name="settings_idlix_login_cookies_dropped_label">Dibuang (di luar daftar putih)</string>
     <string name="settings_idlix_account_status_guest">Tamu (belum masuk)</string>
     <string name="download_failed">Unduhan gagal</string>
     <string name="downloads_channel_description">Menampilkan progres unduhan langsung dan kontrol.</string>

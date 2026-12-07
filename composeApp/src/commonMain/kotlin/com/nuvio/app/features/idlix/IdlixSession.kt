@@ -22,6 +22,24 @@ object IdlixSession {
     private var cachedRefreshToken: String? = null
     private var cachedAccountLabel: String? = null
 
+    /**
+     * Nama Set-Cookie yang ditangkap dari respons login terakhir (nama
+     * saja, tanpa nilai), dicatat IdlixAuth saat login untuk Diagnostik
+     * dan halaman Akun: cookie di luar daftar putih yang menjadi pelaku
+     * penolakan server terlihat langsung.
+     */
+    var lastLoginSetCookieNames: List<String> = emptyList()
+        private set
+
+    /** Nama dari respons login terakhir yang dibuang daftar putih jar. */
+    var lastLoginDroppedCookieNames: List<String> = emptyList()
+        private set
+
+    fun recordLoginSetCookies(names: List<String>, droppedNames: List<String>) {
+        lastLoginSetCookieNames = names
+        lastLoginDroppedCookieNames = droppedNames
+    }
+
     private fun ensureLoaded() {
         if (loaded) return
         loaded = true
@@ -94,6 +112,8 @@ object IdlixSession {
         cachedAccessToken = null
         cachedRefreshToken = null
         cachedAccountLabel = null
+        lastLoginSetCookieNames = emptyList()
+        lastLoginDroppedCookieNames = emptyList()
         runCatching { IdlixSessionStorage.saveAccessToken(null) }
         runCatching { IdlixSessionStorage.saveRefreshToken(null) }
         runCatching { IdlixSessionStorage.saveAccountLabel(null) }
@@ -114,11 +134,24 @@ object IdlixSession {
         } else {
             "sesi -> Tamu (tanpa bootstrap, klien resmi tidak memanggil auth/refresh sebelum putar)"
         }
-        return listOf(
+        val lines = mutableListOf(
             sessionLine,
             "identitas -> X-Idlix-Device ${if (IdlixApi.deviceIdHeader() != null) "terpasang" else "tidak terpasang"}, " +
                 "cookie jar ${IdlixCookieJar.count()} cookie" +
                 (if (cookieNames.isEmpty()) "" else " (${cookieNames.joinToString(", ")})"),
         )
+        if (lastLoginSetCookieNames.isNotEmpty() || lastLoginDroppedCookieNames.isNotEmpty()) {
+            lines += "login -> Set-Cookie tertangkap: " +
+                if (lastLoginSetCookieNames.isEmpty()) {
+                    "tidak ada"
+                } else {
+                    lastLoginSetCookieNames.joinToString(", ")
+                }
+            if (lastLoginDroppedCookieNames.isNotEmpty()) {
+                lines += "login -> dibuang di luar daftar putih: " +
+                    lastLoginDroppedCookieNames.joinToString(", ")
+            }
+        }
+        return lines
     }
 }

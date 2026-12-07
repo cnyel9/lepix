@@ -33,6 +33,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.core.auth.AuthRepository
 import com.nuvio.app.features.idlix.IdlixAuth
 import com.nuvio.app.features.idlix.IdlixSession
+import nuvio.composeapp.generated.resources.settings_idlix_login_cookies_dropped_label
+import nuvio.composeapp.generated.resources.settings_idlix_login_cookies_label
 import com.nuvio.app.core.auth.AuthState
 import com.nuvio.app.core.build.AppFeaturePolicy
 import com.nuvio.app.core.ui.NuvioStatusModal
@@ -182,6 +184,8 @@ private fun IdlixAccountCard() {
     val scope = rememberCoroutineScope()
     var loggedIn by remember { mutableStateOf(IdlixSession.isLoggedIn) }
     var accountLabel by remember { mutableStateOf(IdlixSession.accountLabel) }
+    var loginCookieNames by remember { mutableStateOf(IdlixSession.lastLoginSetCookieNames) }
+    var loginDroppedNames by remember { mutableStateOf(IdlixSession.lastLoginDroppedCookieNames) }
     var showForm by remember { mutableStateOf(false) }
     var identifier by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -209,6 +213,24 @@ private fun IdlixAccountCard() {
                 value = accountLabel ?: "-",
                 valueColor = MaterialTheme.colorScheme.primary,
             )
+            if (loginCookieNames.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = stringResource(Res.string.settings_idlix_login_cookies_label) +
+                        ": " + loginCookieNames.joinToString(", "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = tokens.colors.textMuted,
+                )
+            }
+            if (loginDroppedNames.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = stringResource(Res.string.settings_idlix_login_cookies_dropped_label) +
+                        ": " + loginDroppedNames.joinToString(", "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = tokens.colors.textMuted,
+                )
+            }
             Spacer(modifier = Modifier.height(14.dp))
             OutlinedButton(
                 onClick = {
@@ -218,6 +240,8 @@ private fun IdlixAccountCard() {
                         IdlixAuth.logout()
                         loggedIn = false
                         accountLabel = null
+                        loginCookieNames = emptyList()
+                        loginDroppedNames = emptyList()
                         showForm = false
                         errorMessage = null
                         isBusy = false
@@ -287,6 +311,8 @@ private fun IdlixAccountCard() {
                             is IdlixAuth.LoginOutcome.Success -> {
                                 loggedIn = true
                                 accountLabel = outcome.accountLabel
+                                loginCookieNames = IdlixSession.lastLoginSetCookieNames
+                                loginDroppedNames = IdlixSession.lastLoginDroppedCookieNames
                                 showForm = false
                             }
                             is IdlixAuth.LoginOutcome.Failure -> {

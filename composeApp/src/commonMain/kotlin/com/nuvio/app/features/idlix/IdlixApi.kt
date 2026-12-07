@@ -8,6 +8,7 @@ import io.ktor.client.request.prepareRequest
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.HttpMethod
+import io.ktor.http.Url
 import io.ktor.http.contentLength
 import io.ktor.http.encodeURLParameter
 import io.ktor.http.encodeURLPathPart
@@ -118,8 +119,12 @@ class IdlixApi(
         // supaya hanya ada satu header Cookie per request.
         val explicitCookie = headers.entries
             .firstOrNull { (name, _) -> name.equals("Cookie", ignoreCase = true) }?.value
+        // Path request diteruskan ke jar supaya pencocokan Path cookie
+        // ditegakkan seperti jar resmi: cookie ber-Path sempit tidak ikut
+        // terkirim ke endpoint lain.
+        val requestPath = runCatching { Url(url).encodedPath }.getOrNull()
         val mergedCookie = if (isApiHost) {
-            IdlixCookieJar.mergedCookieHeader(explicitCookie)
+            IdlixCookieJar.mergedCookieHeader(explicitCookie, requestPath)
         } else {
             explicitCookie
         }

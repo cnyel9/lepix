@@ -51,6 +51,13 @@ object IdlixAuth {
             return LoginOutcome.Failure(error.message ?: "Gagal terhubung ke server IDLIX")
         }
 
+        // Catat nama Set-Cookie respons login ini untuk Diagnostik dan
+        // halaman Akun (nama saja): tangkapan terakhir jar saat ini
+        // adalah respons login, karena tidak ada request lain di antara.
+        IdlixSession.recordLoginSetCookies(
+            names = IdlixCookieJar.lastCaptureCookieNames,
+            droppedNames = IdlixCookieJar.lastCaptureDroppedNames,
+        )
         // Jalur utama resmi: token dari cookie yang baru ditangkap jar.
         IdlixSession.syncTokensFromCookieJar()
         // Jalur pertahanan: token di body JSON, datar atau satu tingkat sarang.
