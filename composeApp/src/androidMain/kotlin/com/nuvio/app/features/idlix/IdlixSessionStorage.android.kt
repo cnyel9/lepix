@@ -7,6 +7,8 @@ actual object IdlixSessionStorage {
     private const val PREFS_NAME = "lepix_idlix_session"
     private const val KEY_COOKIES = "cookies"
     private const val KEY_ACCESS_TOKEN = "access_token"
+    private const val KEY_REFRESH_TOKEN = "refresh_token"
+    private const val KEY_ACCOUNT_LABEL = "account_label"
     private const val KEY_BOOTSTRAP_RECORD = "bootstrap_record"
 
     private var preferences: SharedPreferences? = null
@@ -31,6 +33,32 @@ actual object IdlixSessionStorage {
             editor.remove(KEY_ACCESS_TOKEN)
         } else {
             editor.putString(KEY_ACCESS_TOKEN, token)
+        }
+        editor.apply()
+    }
+
+    actual fun loadRefreshToken(): String? =
+        preferences?.getString(KEY_REFRESH_TOKEN, null)
+
+    actual fun saveRefreshToken(token: String?) {
+        val editor = preferences?.edit() ?: return
+        if (token.isNullOrBlank()) {
+            editor.remove(KEY_REFRESH_TOKEN)
+        } else {
+            editor.putString(KEY_REFRESH_TOKEN, token)
+        }
+        editor.apply()
+    }
+
+    actual fun loadAccountLabel(): String? =
+        preferences?.getString(KEY_ACCOUNT_LABEL, null)
+
+    actual fun saveAccountLabel(label: String?) {
+        val editor = preferences?.edit() ?: return
+        if (label.isNullOrBlank()) {
+            editor.remove(KEY_ACCOUNT_LABEL)
+        } else {
+            editor.putString(KEY_ACCOUNT_LABEL, label)
         }
         editor.apply()
     }

@@ -7,9 +7,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -21,11 +24,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.core.auth.AuthRepository
+import com.nuvio.app.features.idlix.IdlixAuth
+import com.nuvio.app.features.idlix.IdlixSession
 import com.nuvio.app.core.auth.AuthState
 import com.nuvio.app.core.build.AppFeaturePolicy
 import com.nuvio.app.core.ui.NuvioStatusModal
@@ -46,6 +53,15 @@ import nuvio.composeapp.generated.resources.settings_account_not_signed_in
 import nuvio.composeapp.generated.resources.settings_account_status
 import nuvio.composeapp.generated.resources.settings_account_status_anonymous
 import nuvio.composeapp.generated.resources.settings_account_status_signed_in
+import nuvio.composeapp.generated.resources.settings_idlix_account_description
+import nuvio.composeapp.generated.resources.settings_idlix_account_identifier_label
+import nuvio.composeapp.generated.resources.settings_idlix_account_password_label
+import nuvio.composeapp.generated.resources.settings_idlix_account_sign_in
+import nuvio.composeapp.generated.resources.settings_idlix_account_sign_out
+import nuvio.composeapp.generated.resources.settings_idlix_account_signing_in
+import nuvio.composeapp.generated.resources.settings_idlix_account_status_guest
+import nuvio.composeapp.generated.resources.settings_idlix_account_status_signed_in
+import nuvio.composeapp.generated.resources.settings_idlix_account_title
 import org.jetbrains.compose.resources.stringResource
 
 internal fun LazyListScope.accountSettingsContent(
@@ -107,6 +123,8 @@ private fun AccountSettingsBody(
             }
         }
 
+        IdlixAccountCard()
+
         // LePix lokal murni: tidak ada Sign Out, Switch Profile, atau Add Profile.
 
         if (canDeleteAccount) {
@@ -150,6 +168,148 @@ private fun AccountSettingsBody(
             }
         },
     )
+}
+
+/**
+ * Kartu akun IDLIX: login asli ke server IDLIX (POST auth/login) supaya
+ * sesi login membawa Authorization dan cookie sesi pada claim putar.
+ * Kata sandi hanya hidup di state form selama percobaan masuk dan
+ * dikosongkan sesudahnya; tidak pernah dicatat atau disimpan.
+ */
+@Composable
+private fun IdlixAccountCard() {
+    val tokens = MaterialTheme.nuvio
+    val scope = rememberCoroutineScope()
+    var loggedIn by remember { mutableStateOf(IdlixSession.isLoggedIn) }
+    var accountLabel by remember { mutableStateOf(IdlixSession.accountLabel) }
+    var showForm by remember { mutableStateOf(false) }
+    var identifier by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var isBusy by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    NuvioSurfaceCard {
+        Text(
+            text = stringResource(Res.string.settings_idlix_account_title),
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = stringResource(Res.string.settings_idlix_account_description),
+            style = MaterialTheme.typography.bodyMedium,
+            color = tokens.colors.textMuted,
+        )
+        Spacer(modifier = Modifier.height(14.dp))
+
+        if (loggedIn) {
+            AccountInfoRow(
+                label = stringResource(Res.string.settings_idlix_account_status_signed_in),
+                value = accountLabel ?: "-",
+                valueColor = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            OutlinedButton(
+                onClick = {
+                    if (isBusy) return@OutlinedButton
+                    isBusy = true
+                    scope.launch {
+                        IdlixAuth.logout()
+                        loggedIn = false
+                        accountLabel = null
+                        showForm = false
+                        errorMessage = null
+                        isBusy = false
+                    }
+                },
+                enabled = !isBusy,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(Res.string.settings_idlix_account_sign_out))
+            }
+        } else if (!showForm) {
+            AccountInfoRow(
+                label = stringResource(Res.string.settings_account_status),
+                value = stringResource(Res.string.settings_idlix_account_status_guest),
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Button(
+                onClick = {
+                    errorMessage = null
+                    showForm = true
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(Res.string.settings_idlix_account_sign_in))
+            }
+        } else {
+            OutlinedTextField(
+                value = identifier,
+                onValueChange = { identifier = it },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !isBusy,
+                singleLine = true,
+                label = { Text(stringResource(Res.string.settings_idlix_account_identifier_label)) },
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Email,
+                    imeAction = ImeAction.Next,
+                ),
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            SettingsSecretTextField(
+                value = password,
+                onValueChange = { password = it },
+                label = stringResource(Res.string.settings_idlix_account_password_label),
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !isBusy,
+                imeAction = ImeAction.Done,
+            )
+            errorMessage?.let { message ->
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = tokens.colors.danger,
+                )
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+            Button(
+                onClick = {
+                    if (isBusy) return@Button
+                    val idValue = identifier.trim()
+                    val passwordValue = password
+                    if (idValue.isEmpty() || passwordValue.isEmpty()) return@Button
+                    isBusy = true
+                    errorMessage = null
+                    scope.launch {
+                        when (val outcome = IdlixAuth.login(idValue, passwordValue)) {
+                            is IdlixAuth.LoginOutcome.Success -> {
+                                loggedIn = true
+                                accountLabel = outcome.accountLabel
+                                showForm = false
+                            }
+                            is IdlixAuth.LoginOutcome.Failure -> {
+                                errorMessage = outcome.message
+                            }
+                        }
+                        password = ""
+                        isBusy = false
+                    }
+                },
+                enabled = !isBusy && identifier.isNotBlank() && password.isNotEmpty(),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    if (isBusy) {
+                        stringResource(Res.string.settings_idlix_account_signing_in)
+                    } else {
+                        stringResource(Res.string.settings_idlix_account_sign_in)
+                    },
+                )
+            }
+        }
+    }
 }
 
 @Composable

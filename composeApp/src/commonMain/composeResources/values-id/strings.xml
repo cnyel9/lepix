@@ -1269,6 +1269,15 @@
     <string name="settings_idlix_diagnostics_copied">Tersalin ke clipboard</string>
     <string name="settings_idlix_diagnostics_loading">Mengambil...</string>
     <string name="settings_idlix_diagnostics_empty">Belum ada respons yang ditangkap.</string>
+    <string name="settings_idlix_account_title">Akun IDLIX</string>
+    <string name="settings_idlix_account_description">Masuk dengan akun IDLIX supaya claim putar dikirim memakai sesi kamu. Tanpa masuk, LePix tetap berjalan sebagai tamu.</string>
+    <string name="settings_idlix_account_sign_in">Masuk IDLIX</string>
+    <string name="settings_idlix_account_sign_out">Keluar</string>
+    <string name="settings_idlix_account_signing_in">Sedang masuk...</string>
+    <string name="settings_idlix_account_identifier_label">Email atau nama pengguna</string>
+    <string name="settings_idlix_account_password_label">Kata sandi</string>
+    <string name="settings_idlix_account_status_signed_in">Sudah masuk</string>
+    <string name="settings_idlix_account_status_guest">Tamu (belum masuk)</string>
     <string name="download_failed">Unduhan gagal</string>
     <string name="downloads_channel_description">Menampilkan progres unduhan langsung dan kontrol.</string>
     <string name="downloads_channel_name">Unduhan</string>

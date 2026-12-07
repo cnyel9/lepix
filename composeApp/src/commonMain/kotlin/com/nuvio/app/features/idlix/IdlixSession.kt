@@ -2,46 +2,117 @@ package com.nuvio.app.features.idlix
 
 /**
  * Identitas sesi IDLIX, meniru klien resmi 0.1.58 sesudah bedah
- * diagnosis-verifikasi-putar: TIDAK ada bootstrap auth/refresh sebelum
- * putar. Instalasi baru resmi langsung berstatus tamu tanpa panggilan
- * jaringan wajib, repository putar resmi tidak memeriksa login sama
- * sekali, dan syarat claim satu satunya adalah gateToken dari play-info.
- * Bootstrap auth/refresh?bootstrap=0 yang dulu dicoba LePix terbukti
- * bukan tahap resmi (server menjawab 401 REFRESH_TERMINAL karena memang
- * tidak ada jejak sesi, dan itu wajar), jadi ia dicabut dari jalur putar
- * maupun Diagnostik.
+ * diagnosis-verifikasi-putar dan spek-login-idlix: TIDAK ada bootstrap
+ * auth/refresh sebelum putar untuk tamu. Instalasi baru resmi langsung
+ * berstatus tamu tanpa panggilan jaringan wajib.
  *
- * Konteks sesi yang benar benar dipakai resmi hanya tiga: User-Agent
- * dinamis, header X-Idlix-Device, dan cookie dari IdlixCookieJar
- * persisten yang aktif sejak aplikasi start. Authorization hanya ada
- * bila pengguna login di aplikasi resmi; LePix tidak punya login, jadi
- * token hanya dibaca dari penyimpanan lama bila pernah ada, tidak pernah
- * dibuat lewat bootstrap.
+ * Sejak 0.2.3 LePix punya login IDLIX asli (Pengaturan, halaman Akun):
+ * server mengirim access token dan refresh token sebagai cookie sesi
+ * (access_token, refresh_token) pada respons POST auth/login, persis
+ * cara resmi. Token disimpan persisten di IdlixSessionStorage sebagai
+ * salinan eksplisit untuk Authorization dan status UI, sementara cookie
+ * aslinya tetap hidup di IdlixCookieJar dan ikut terkirim pada semua
+ * request API. Refresh berjalan cookie-driven lewat POST auth/refresh
+ * dari IdlixApi saat respons 401, bukan bootstrap.
  */
 object IdlixSession {
-    private var tokenLoaded = false
-    private var cachedToken: String? = null
+    private var loaded = false
+    private var cachedAccessToken: String? = null
+    private var cachedRefreshToken: String? = null
+    private var cachedAccountLabel: String? = null
 
-    /** Access token sesi aktif (warisan penyimpanan lama), null bila tidak ada. */
+    private fun ensureLoaded() {
+        if (loaded) return
+        loaded = true
+        cachedAccessToken = runCatching { IdlixSessionStorage.loadAccessToken() }.getOrNull()
+        cachedRefreshToken = runCatching { IdlixSessionStorage.loadRefreshToken() }.getOrNull()
+        cachedAccountLabel = runCatching { IdlixSessionStorage.loadAccountLabel() }.getOrNull()
+    }
+
+    /** Access token sesi aktif, null bila belum login. */
     val accessToken: String?
         get() {
-            if (!tokenLoaded) {
-                tokenLoaded = true
-                cachedToken = runCatching { IdlixSessionStorage.loadAccessToken() }.getOrNull()
-            }
-            return cachedToken
+            ensureLoaded()
+            return cachedAccessToken
         }
 
+    /** Refresh token sesi aktif, null bila belum login. */
+    val refreshToken: String?
+        get() {
+            ensureLoaded()
+            return cachedRefreshToken
+        }
+
+    /** Label akun yang ditampilkan UI (email atau nama pengguna), null bila belum login. */
+    val accountLabel: String?
+        get() {
+            ensureLoaded()
+            return cachedAccountLabel
+        }
+
+    val isLoggedIn: Boolean
+        get() = accessToken != null
+
     /**
-     * Baris identitas sesi untuk jejak Diagnostik, pengganti tahap
-     * bootstrap yang dicabut: status X-Idlix-Device, jumlah dan nama
-     * cookie dalam jar (nama saja, nilai tidak pernah dicetak), dan
-     * status Authorization.
+     * Simpan hasil login atau refresh: token yang null dipertahankan apa
+     * adanya supaya refresh yang hanya memutar access token tidak
+     * menghapus refresh token lama.
+     */
+    fun saveSession(accessToken: String?, refreshToken: String?, accountLabel: String? = null) {
+        ensureLoaded()
+        if (!accessToken.isNullOrBlank()) {
+            cachedAccessToken = accessToken
+            runCatching { IdlixSessionStorage.saveAccessToken(accessToken) }
+        }
+        if (!refreshToken.isNullOrBlank()) {
+            cachedRefreshToken = refreshToken
+            runCatching { IdlixSessionStorage.saveRefreshToken(refreshToken) }
+        }
+        if (!accountLabel.isNullOrBlank()) {
+            cachedAccountLabel = accountLabel
+            runCatching { IdlixSessionStorage.saveAccountLabel(accountLabel) }
+        }
+    }
+
+    /**
+     * Sinkronkan token dari cookie jar sesudah login atau refresh: server
+     * memutar token lewat Set-Cookie, jar menangkapnya, dan salinan
+     * eksplisit di sini mengikuti nilai cookie terbaru.
+     */
+    fun syncTokensFromCookieJar() {
+        val access = IdlixCookieJar.cookieValue("access_token")
+        val refresh = IdlixCookieJar.cookieValue("refresh_token")
+        if (access != null || refresh != null) {
+            saveSession(accessToken = access, refreshToken = refresh)
+        }
+    }
+
+    /** Keluar: hapus token, label akun, dan cookie sesi. Cookie did tetap. */
+    fun clearSession() {
+        ensureLoaded()
+        cachedAccessToken = null
+        cachedRefreshToken = null
+        cachedAccountLabel = null
+        runCatching { IdlixSessionStorage.saveAccessToken(null) }
+        runCatching { IdlixSessionStorage.saveRefreshToken(null) }
+        runCatching { IdlixSessionStorage.saveAccountLabel(null) }
+        IdlixCookieJar.removeSessionCookies()
+    }
+
+    /**
+     * Baris identitas sesi untuk jejak Diagnostik: status login, status
+     * X-Idlix-Device, jumlah dan nama cookie dalam jar (nama saja, nilai
+     * tidak pernah dicetak), dan status Authorization.
      */
     fun identityLines(): List<String> {
         val cookieNames = IdlixCookieJar.cookieNames()
+        val sessionLine = if (isLoggedIn) {
+            "sesi -> masuk IDLIX sebagai ${accountLabel ?: "akun tanpa label"}"
+        } else {
+            "sesi -> tamu tanpa bootstrap (klien resmi tidak memanggil auth/refresh sebelum putar)"
+        }
         return listOf(
-            "sesi -> tamu tanpa bootstrap (klien resmi tidak memanggil auth/refresh sebelum putar)",
+            sessionLine,
             "identitas -> X-Idlix-Device ${if (IdlixApi.deviceIdHeader() != null) "terpasang" else "tidak terpasang"}, " +
                 "cookie jar ${IdlixCookieJar.count()} cookie" +
                 (if (cookieNames.isEmpty()) "" else " (${cookieNames.joinToString(", ")})"),

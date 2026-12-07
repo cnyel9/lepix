@@ -575,6 +575,15 @@
     <string name="settings_idlix_diagnostics_copied">Copied to clipboard</string>
     <string name="settings_idlix_diagnostics_loading">Fetching...</string>
     <string name="settings_idlix_diagnostics_empty">No response captured yet.</string>
+    <string name="settings_idlix_account_title">IDLIX Account</string>
+    <string name="settings_idlix_account_description">Sign in with your IDLIX account so playback claims are sent with your session. Without sign-in, LePix keeps running as a guest.</string>
+    <string name="settings_idlix_account_sign_in">Sign in to IDLIX</string>
+    <string name="settings_idlix_account_sign_out">Sign out</string>
+    <string name="settings_idlix_account_signing_in">Signing in...</string>
+    <string name="settings_idlix_account_identifier_label">Email or username</string>
+    <string name="settings_idlix_account_password_label">Password</string>
+    <string name="settings_idlix_account_status_signed_in">Signed in</string>
+    <string name="settings_idlix_account_status_guest">Guest (not signed in)</string>
     <string name="settings_advanced_remember_last_profile">Remember Last Profile</string>
     <string name="settings_advanced_remember_last_profile_description">Remember last selected profile at startup</string>
     <string name="settings_advanced_sentry_reports">Sentry Crash Reports</string>

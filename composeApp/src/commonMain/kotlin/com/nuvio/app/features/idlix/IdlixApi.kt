@@ -84,7 +84,7 @@ class IdlixApi(
         } else {
             IdlixConfig.BASE_URL + if (endpoint.startsWith("/")) endpoint else "/$endpoint"
         }
-        return executeWithRetry {
+        return executeWithRetry(url) {
             executeOnce(url, method, headers, body)
         }
     }
@@ -155,14 +155,30 @@ class IdlixApi(
         }
     }
 
-    private suspend fun executeWithRetry(block: suspend () -> IdlixRawResponse): IdlixRawResponse {
+    private suspend fun executeWithRetry(
+        url: String,
+        block: suspend () -> IdlixRawResponse,
+    ): IdlixRawResponse {
         var lastError: Throwable? = null
+        var refreshAttempted = false
         repeat(MAX_ATTEMPTS) { attempt ->
             try {
                 return block()
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
                 lastError = error
+                // Pola interceptor resmi: respons 401 di luar jalur auth
+                // memicu satu kali refresh sesi cookie-driven, lalu request
+                // diulang dengan token baru. Maksimal satu refresh per
+                // request, tanpa loop.
+                if (error is IdlixHttpException && error.status == 401 &&
+                    !refreshAttempted && canAttemptRefresh(url)
+                ) {
+                    refreshAttempted = true
+                    if (refreshSessionToken()) {
+                        return@repeat
+                    }
+                }
                 val retryable = when (error) {
                     is IdlixHttpException -> error.status >= 500
                     else -> true
@@ -172,6 +188,35 @@ class IdlixApi(
             }
         }
         throw lastError ?: IdlixException("IDLIX request failed")
+    }
+
+    /** Refresh hanya untuk host API, bukan untuk endpoint auth itu sendiri. */
+    private fun canAttemptRefresh(url: String): Boolean {
+        if (!url.contains(API_HOST)) return false
+        if (url.contains("/auth/")) return false
+        return IdlixSession.refreshToken != null ||
+            IdlixCookieJar.cookieValue("refresh_token") != null
+    }
+
+    /**
+     * POST auth/refresh tanpa body, persis refresher resmi: cookie
+     * refresh_token dikirim jar, server membalas Set-Cookie token baru
+     * yang ditangkap jar, lalu salinan token IdlixSession disinkronkan.
+     * Mengembalikan true bila ada access token sesudah refresh.
+     */
+    private suspend fun refreshSessionToken(): Boolean {
+        val refreshed = runCatching {
+            executeOnce(
+                IdlixConfig.BASE_URL + "/auth/refresh",
+                HttpMethod.Post,
+                emptyMap(),
+                null,
+            )
+            true
+        }.getOrDefault(false)
+        if (!refreshed) return false
+        IdlixSession.syncTokensFromCookieJar()
+        return !IdlixSession.accessToken.isNullOrBlank()
     }
 
     companion object {

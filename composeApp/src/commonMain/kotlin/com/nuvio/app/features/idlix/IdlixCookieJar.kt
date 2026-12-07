@@ -153,6 +153,23 @@ object IdlixCookieJar {
         return pairs.entries.joinToString("; ") { (name, value) -> "$name=$value" }
     }
 
+    /** Nilai satu cookie yang masih berlaku menurut nama, null bila tidak ada. */
+    fun cookieValue(name: String): String? = livePairs()[name]
+
+    /**
+     * Buang cookie sesi login (sesuai daftar nama cookie sesi resmi) dari
+     * jar dan persistensinya, dipakai saat Keluar. Cookie did dipertahankan
+     * karena ia identitas perangkat, bukan sesi login.
+     */
+    fun removeSessionCookies() {
+        ensureLoaded()
+        var changed = false
+        for (name in SESSION_COOKIE_NAMES) {
+            if (cookies.remove(name) != null) changed = true
+        }
+        if (changed) persist()
+    }
+
     /** Jumlah cookie tersimpan, untuk Diagnostik. */
     fun count(): Int {
         ensureLoaded()
@@ -161,4 +178,14 @@ object IdlixCookieJar {
 
     /** Nama cookie yang masih berlaku, untuk Diagnostik (nama saja, tanpa nilai). */
     fun cookieNames(): List<String> = livePairs().keys.toList()
+
+    // Nama cookie sesi persis seperti set kunci sesi aplikasi resmi
+    // (kelas sesi di DEX), di luar did yang dipertahankan.
+    private val SESSION_COOKIE_NAMES = listOf(
+        "access_token",
+        "refresh_token",
+        "refresh_recovery",
+        "has_session",
+        "has_access",
+    )
 }
