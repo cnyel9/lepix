@@ -1,0 +1,149 @@
+package com.nuvio.app.features.idlix
+
+import io.ktor.util.date.GMTDate
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+
+/** Satu cookie tersimpan, meniru model StoredCookie aplikasi resmi. */
+@Serializable
+data class IdlixStoredCookie(
+    val name: String,
+    val value: String,
+    /** Epoch milidetik kedaluwarsa; 0 berarti cookie sesi yang tetap disimpan. */
+    val expiresAtMillis: Long = 0L,
+    val path: String = "/",
+    val secure: Boolean = false,
+)
+
+/**
+ * Cookie jar persisten meniru StoredCookieJar aplikasi resmi IDLIX: semua
+ * Set-Cookie dari api.idlixku.com disimpan, diserialisasi ke
+ * IdlixSessionStorage, dan dikirim kembali pada request berikutnya, lintas
+ * restart aplikasi. Inilah konteks sesi yang mengikat play-info dan claim;
+ * sebelumnya LePix hanya meneruskan did dari respons play-info yang sama
+ * dan membuang semua cookie lain.
+ */
+object IdlixCookieJar {
+    private val json = Json { ignoreUnknownKeys = true }
+    private val listSerializer = ListSerializer(IdlixStoredCookie.serializer())
+
+    private var loaded = false
+    private val cookies = LinkedHashMap<String, IdlixStoredCookie>()
+
+    private fun ensureLoaded() {
+        if (loaded) return
+        loaded = true
+        val raw = runCatching { IdlixSessionStorage.loadCookies() }.getOrNull() ?: return
+        val stored = runCatching { json.decodeFromString(listSerializer, raw) }.getOrNull() ?: return
+        for (cookie in stored) {
+            cookies[cookie.name] = cookie
+        }
+    }
+
+    private fun persist() {
+        val serialized = runCatching {
+            json.encodeToString(listSerializer, cookies.values.toList())
+        }.getOrNull() ?: return
+        runCatching { IdlixSessionStorage.saveCookies(serialized) }
+    }
+
+    /** Simpan semua cookie dari header Set-Cookie satu respons API. */
+    fun capture(setCookieHeaders: List<String>) {
+        if (setCookieHeaders.isEmpty()) return
+        ensureLoaded()
+        var changed = false
+        for (headerValue in setCookieHeaders) {
+            if (captureOne(headerValue)) changed = true
+        }
+        if (changed) persist()
+    }
+
+    private fun captureOne(headerValue: String): Boolean {
+        val parts = headerValue.split(';')
+        val first = parts.firstOrNull()?.trim().orEmpty()
+        val eq = first.indexOf('=')
+        if (eq <= 0) return false
+        val name = first.substring(0, eq).trim()
+        val value = first.substring(eq + 1).trim()
+        if (name.isEmpty()) return false
+
+        var maxAgeSeconds: Long? = null
+        var path = "/"
+        var secure = false
+        for (attribute in parts.drop(1)) {
+            val attr = attribute.trim()
+            val attrEq = attr.indexOf('=')
+            val attrName = if (attrEq >= 0) attr.substring(0, attrEq).trim() else attr
+            val attrValue = if (attrEq >= 0) attr.substring(attrEq + 1).trim() else ""
+            when (attrName.lowercase()) {
+                "max-age" -> maxAgeSeconds = attrValue.toLongOrNull()
+                "path" -> if (attrValue.isNotEmpty()) path = attrValue
+                "secure" -> secure = true
+            }
+        }
+
+        if (maxAgeSeconds != null && maxAgeSeconds <= 0L) {
+            return cookies.remove(name) != null
+        }
+        val expiresAt = if (maxAgeSeconds != null) {
+            GMTDate().timestamp + maxAgeSeconds * 1000L
+        } else {
+            0L
+        }
+        cookies[name] = IdlixStoredCookie(
+            name = name,
+            value = value,
+            expiresAtMillis = expiresAt,
+            path = path,
+            secure = secure,
+        )
+        return true
+    }
+
+    /** Pasangan nama=nilai cookie yang masih berlaku, siap jadi header Cookie. */
+    private fun livePairs(): LinkedHashMap<String, String> {
+        ensureLoaded()
+        val now = GMTDate().timestamp
+        val pairs = LinkedHashMap<String, String>()
+        for (cookie in cookies.values) {
+            if (cookie.expiresAtMillis == 0L || cookie.expiresAtMillis > now) {
+                pairs[cookie.name] = cookie.value
+            }
+        }
+        return pairs
+    }
+
+    fun cookieHeader(): String? {
+        val pairs = livePairs()
+        if (pairs.isEmpty()) return null
+        return pairs.entries.joinToString("; ") { (name, value) -> "$name=$value" }
+    }
+
+    /**
+     * Gabung cookie jar dengan header Cookie eksplisit dari pemanggil
+     * (misalnya did dari respons play-info di IdlixRepository): pasangan
+     * eksplisit menang untuk nama yang sama.
+     */
+    fun mergedCookieHeader(explicitCookie: String?): String? {
+        val pairs = livePairs()
+        if (!explicitCookie.isNullOrBlank()) {
+            for (part in explicitCookie.split(';')) {
+                val trimmed = part.trim()
+                val eq = trimmed.indexOf('=')
+                if (eq <= 0) continue
+                val name = trimmed.substring(0, eq).trim()
+                val value = trimmed.substring(eq + 1).trim()
+                if (name.isNotEmpty()) pairs[name] = value
+            }
+        }
+        if (pairs.isEmpty()) return null
+        return pairs.entries.joinToString("; ") { (name, value) -> "$name=$value" }
+    }
+
+    /** Jumlah cookie tersimpan, untuk Diagnostik. */
+    fun count(): Int {
+        ensureLoaded()
+        return cookies.size
+    }
+}

@@ -7,6 +7,14 @@ expect fun idlixOsVersionName(): String
 expect fun idlixIsTvDevice(): Boolean
 
 /**
+ * Identitas perangkat untuk header X-Idlix-Device: android_id dari
+ * Settings.Secure di Android. String kosong bila tidak tersedia di platform
+ * atau belum terinisialisasi; header hanya dipasang bila nilainya lolos
+ * validasi pola resmi di IdlixApi.
+ */
+expect fun idlixDeviceId(): String
+
+/**
  * Membangun User-Agent meniru pola resmi aplikasi IDLIX:
  * "IDLIX-Android/<versionName> (<versionCode>) Android/<osVersion>"
  * dengan akhiran " TV" bila perangkat adalah TV.

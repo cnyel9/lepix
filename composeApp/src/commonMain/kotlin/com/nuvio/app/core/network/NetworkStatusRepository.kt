@@ -131,19 +131,14 @@ object NetworkStatusRepository {
     }
 
     private suspend fun probeCondition(): NetworkCondition {
+        // Kondisi hanya ditentukan tahap internet publik. Tahap kedua
+        // warisan Nuvio (probe REST Supabase dari SupabaseEndpointConfig)
+        // dibuang: daftar URL nya selalu kosong di build LePix lokal,
+        // sehingga ServersUnreachable lahir permanen dari daftar kosong
+        // walaupun internet sehat. Backend Supabase tidak dipakai LePix.
         val internetReachable = probePublicInternet()
         if (!internetReachable) {
             return NetworkCondition.NoInternet
-        }
-
-        val supabaseReachable = SupabaseEndpointConfig.restEndpointUrls().any { url ->
-            probeReachable(
-                url = url,
-                headers = mapOf("apikey" to ServerConfigurationRepository.active.value.publishableKey),
-            )
-        }
-        if (!supabaseReachable) {
-            return NetworkCondition.ServersUnreachable
         }
 
         return NetworkCondition.Online

@@ -54,6 +54,11 @@ data class IdlixRawResponse(
  * dari factory repo). Di lapisan inilah, dan hanya di sini, perilaku gist
  * diperkuat: status HTTP dicek (gist tidak mengecek) dan ada retry sederhana
  * untuk galat jaringan dan 5xx. Urutan dan isi request tidak berubah.
+ *
+ * Identitas sesi meniru aplikasi resmi: semua request ke host API membawa
+ * header X-Idlix-Device (android_id) dan cookie dari IdlixCookieJar
+ * persisten, dan semua Set-Cookie respons API ditangkap kembali ke jar itu.
+ * Authorization dipasang bila bootstrap tamu menghasilkan access token.
  */
 class IdlixApi(
     private val client: HttpClient = createApiHttpClient(),
@@ -102,16 +107,42 @@ class IdlixApi(
         method: HttpMethod,
         headers: Map<String, String>,
         body: String?,
-    ): IdlixRawResponse =
-        client.prepareRequest(url) {
+    ): IdlixRawResponse {
+        val isApiHost = url.contains(API_HOST)
+        // Header Cookie eksplisit dari pemanggil (misalnya did dari respons
+        // play-info) digabung dengan cookie jar, bukan dikirim terpisah,
+        // supaya hanya ada satu header Cookie per request.
+        val explicitCookie = headers.entries
+            .firstOrNull { (name, _) -> name.equals("Cookie", ignoreCase = true) }?.value
+        val mergedCookie = if (isApiHost) {
+            IdlixCookieJar.mergedCookieHeader(explicitCookie)
+        } else {
+            explicitCookie
+        }
+        return client.prepareRequest(url) {
             this.method = method
             header("User-Agent", IdlixUserAgent.build())
             header("Accept", "application/json")
-            headers.forEach { (name, value) -> header(name, value) }
+            if (isApiHost) {
+                deviceIdHeader()?.let { header("X-Idlix-Device", it) }
+                val token = IdlixSession.accessToken
+                val callerHasAuthorization = headers.keys.any {
+                    it.equals("Authorization", ignoreCase = true)
+                }
+                if (!token.isNullOrBlank() && !callerHasAuthorization) {
+                    header("Authorization", "Bearer $token")
+                }
+            }
+            headers.forEach { (name, value) ->
+                if (!name.equals("Cookie", ignoreCase = true)) header(name, value)
+            }
+            if (!mergedCookie.isNullOrBlank()) header("Cookie", mergedCookie)
             if (body != null) setBody(body)
         }.execute { response ->
             val text = readBoundedResponseBody(response.bodyAsChannel(), response.contentLength())
-            val didCookie = extractDidCookie(response.headers.getAll("Set-Cookie").orEmpty())
+            val setCookies = response.headers.getAll("Set-Cookie").orEmpty()
+            if (isApiHost) IdlixCookieJar.capture(setCookies)
+            val didCookie = extractDidCookie(setCookies)
             if (response.status.value !in 200..299) {
                 throw IdlixHttpException(response.status.value, text)
             }
@@ -121,6 +152,7 @@ class IdlixApi(
                 didCookie = didCookie,
             )
         }
+    }
 
     private suspend fun executeWithRetry(block: suspend () -> IdlixRawResponse): IdlixRawResponse {
         var lastError: Throwable? = null
@@ -144,8 +176,17 @@ class IdlixApi(
     companion object {
         private const val MAX_ATTEMPTS = 3
         private const val RETRY_DELAY_MS = 500L
+        private const val API_HOST = "api.idlixku.com"
 
         private val didCookieRegex = Regex("did=[^;]+", RegexOption.IGNORE_CASE)
+
+        // Pola validasi android_id yang sama dengan interceptor resmi:
+        // header X-Idlix-Device hanya dipasang bila nilainya lolos pola ini.
+        private val deviceIdRegex = Regex("^[0-9a-fA-F]{8,64}$")
+
+        /** Nilai header X-Idlix-Device yang siap dipasang, null bila tidak valid. */
+        fun deviceIdHeader(): String? =
+            idlixDeviceId().takeIf { deviceIdRegex.matches(it) }
 
         /** Padanan parseCookieHeader pada gist. */
         fun extractDidCookie(setCookieHeaders: List<String>): String {

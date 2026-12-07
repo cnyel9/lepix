@@ -333,6 +333,17 @@ object IdlixRepository {
         title: String,
         onStep: (String) -> Unit = {},
     ): IdlixStream {
+        // Bootstrap sesi tamu lebih dulu, meniru urutan resmi: konteks sesi
+        // (cookie jar dan identitas perangkat) harus sudah terpasang sebelum
+        // play-info pertama, karena claim menolak sesi tanpa konteks itu.
+        // Kegagalan bootstrap tidak menggagalkan alur ini.
+        IdlixSession.ensureBootstrapped(api, onStep)
+        onStep(
+            "identitas -> X-Idlix-Device ${if (IdlixApi.deviceIdHeader() != null) "terpasang" else "tidak terpasang"}, " +
+                "cookie tersimpan ${IdlixCookieJar.count()}, " +
+                "Authorization ${if (IdlixSession.accessToken != null) "terpasang" else "tidak ada"}",
+        )
+
         var playInfoRes = api.request("/watch/play-info/$contentType/$contentId")
         var playInfo = api.parseJsonObject(playInfoRes.body)
         var didCookie = playInfoRes.didCookie

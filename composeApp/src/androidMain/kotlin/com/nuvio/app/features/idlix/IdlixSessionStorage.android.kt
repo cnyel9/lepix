@@ -1,0 +1,36 @@
+package com.nuvio.app.features.idlix
+
+import android.content.Context
+import android.content.SharedPreferences
+
+actual object IdlixSessionStorage {
+    private const val PREFS_NAME = "lepix_idlix_session"
+    private const val KEY_COOKIES = "cookies"
+    private const val KEY_ACCESS_TOKEN = "access_token"
+
+    private var preferences: SharedPreferences? = null
+
+    fun initialize(context: Context) {
+        preferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    }
+
+    actual fun loadCookies(): String? =
+        preferences?.getString(KEY_COOKIES, null)
+
+    actual fun saveCookies(serialized: String) {
+        preferences?.edit()?.putString(KEY_COOKIES, serialized)?.apply()
+    }
+
+    actual fun loadAccessToken(): String? =
+        preferences?.getString(KEY_ACCESS_TOKEN, null)
+
+    actual fun saveAccessToken(token: String?) {
+        val editor = preferences?.edit() ?: return
+        if (token.isNullOrBlank()) {
+            editor.remove(KEY_ACCESS_TOKEN)
+        } else {
+            editor.putString(KEY_ACCESS_TOKEN, token)
+        }
+        editor.apply()
+    }
+}
