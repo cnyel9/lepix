@@ -7,6 +7,7 @@ actual object IdlixSessionStorage {
     private const val PREFS_NAME = "lepix_idlix_session"
     private const val KEY_COOKIES = "cookies"
     private const val KEY_ACCESS_TOKEN = "access_token"
+    private const val KEY_BOOTSTRAP_RECORD = "bootstrap_record"
 
     private var preferences: SharedPreferences? = null
 
@@ -30,6 +31,19 @@ actual object IdlixSessionStorage {
             editor.remove(KEY_ACCESS_TOKEN)
         } else {
             editor.putString(KEY_ACCESS_TOKEN, token)
+        }
+        editor.apply()
+    }
+
+    actual fun loadBootstrapRecord(): String? =
+        preferences?.getString(KEY_BOOTSTRAP_RECORD, null)
+
+    actual fun saveBootstrapRecord(record: String?) {
+        val editor = preferences?.edit() ?: return
+        if (record.isNullOrBlank()) {
+            editor.remove(KEY_BOOTSTRAP_RECORD)
+        } else {
+            editor.putString(KEY_BOOTSTRAP_RECORD, record)
         }
         editor.apply()
     }

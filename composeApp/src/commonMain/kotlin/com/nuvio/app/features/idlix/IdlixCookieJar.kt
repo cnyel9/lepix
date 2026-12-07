@@ -146,4 +146,7 @@ object IdlixCookieJar {
         ensureLoaded()
         return cookies.size
     }
+
+    /** Nama cookie yang masih berlaku, untuk Diagnostik (nama saja, tanpa nilai). */
+    fun cookieNames(): List<String> = livePairs().keys.toList()
 }

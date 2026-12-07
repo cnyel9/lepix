@@ -296,6 +296,12 @@ object IdlixRepository {
      * Jejak tahap resolveStream untuk Diagnostik: menjalankan alur stream
      * penuh sambil mengumpulkan baris tahap dari onStep. Pengecualian tidak
      * dilempar ulang; baris terakhir menjadi "GAGAL: <pesan ringkas>".
+     *
+     * Jejak selalu membuka dengan dua blok bootstrap: catatan persisten
+     * bootstrap terakhir (yang mungkin berjalan saat percobaan putar biasa)
+     * lalu bootstrap SEGAR yang dipanggil ulang khusus jejak ini, supaya
+     * status HTTP dan isi tiap tahap sesi terbaca, bukan hanya tanda
+     * "sudah dilakukan sesi ini".
      */
     suspend fun traceStream(
         contentType: String,
@@ -303,15 +309,28 @@ object IdlixRepository {
         title: String = "",
     ): List<String> {
         val steps = mutableListOf<String>()
+        val stored = IdlixSession.lastBootstrapRecordLines()
+        if (stored.isNotEmpty()) {
+            steps += "bootstrap tersimpan (larian terakhir sebelum jejak ini):"
+            stored.forEach { line -> steps += "  $line" }
+        }
         try {
+            IdlixSession.runFreshBootstrap(api) { step -> steps += step }
             resolveStream(
                 contentType = contentType,
                 contentId = contentId,
                 title = title,
-                onStep = { step -> steps += step },
+                onStep = { step ->
+                    // Bootstrap segar sudah dicetak di atas; baris tanda
+                    // dari ensureBootstrapped di dalam resolveStream dibuang
+                    // supaya jejak tidak menampilkan dua versi bootstrap.
+                    if (!step.startsWith("bootstrap -> sudah dilakukan")) steps += step
+                },
             )
         } catch (e: CancellationException) {
             throw e
+        } catch (e: IdlixHttpException) {
+            steps += "GAGAL: IDLIX HTTP ${e.status}: ${idlixTraceSnippet(e.body)}"
         } catch (e: Throwable) {
             val message = e.message?.lineSequence()?.firstOrNull()?.trim().orEmpty()
             val summary = if (message.isEmpty()) (e::class.simpleName ?: "Error") else message
@@ -344,7 +363,18 @@ object IdlixRepository {
                 "Authorization ${if (IdlixSession.accessToken != null) "terpasang" else "tidak ada"}",
         )
 
-        var playInfoRes = api.request("/watch/play-info/$contentType/$contentId")
+        // Bungkus play-info supaya kegagalan HTTP-nya tercatat sebagai
+        // tahap Diagnostik (status dan potongan isi) sebelum dilempar ulang;
+        // perilaku putar tidak berubah.
+        suspend fun fetchPlayInfo(): IdlixRawResponse =
+            try {
+                api.request("/watch/play-info/$contentType/$contentId")
+            } catch (e: IdlixHttpException) {
+                onStep("play-info $contentType/$contentId -> HTTP ${e.status}: ${idlixTraceSnippet(e.body)}")
+                throw e
+            }
+
+        var playInfoRes = fetchPlayInfo()
         var playInfo = api.parseJsonObject(playInfoRes.body)
         var didCookie = playInfoRes.didCookie
 
@@ -352,7 +382,7 @@ object IdlixRepository {
         // pengulangan; sesudah itu menyerah dengan IdlixException.
         var pendingRepeats = 0
         while (playInfo?.string("kind") == "pending") {
-            onStep("play-info $contentType/$contentId -> kind pending")
+            onStep("play-info $contentType/$contentId -> HTTP ${playInfoRes.status}, kind pending")
             if (pendingRepeats >= 3) {
                 throw IdlixException("Play info still pending for $contentType/$contentId")
             }
@@ -366,7 +396,7 @@ object IdlixRepository {
             val safeWaitMs = maxOf(0L, waitMs)
             onStep("pending -> tunggu ${safeWaitMs}ms, ulangi play-info ($pendingRepeats/3)")
             if (safeWaitMs > 0) delay(safeWaitMs)
-            playInfoRes = api.request("/watch/play-info/$contentType/$contentId")
+            playInfoRes = fetchPlayInfo()
             playInfo = api.parseJsonObject(playInfoRes.body)
             if (playInfoRes.didCookie.isNotEmpty()) didCookie = playInfoRes.didCookie
         }
@@ -375,7 +405,7 @@ object IdlixRepository {
             throw IdlixException("Failed to obtain play info for $contentType/$contentId")
         }
         val kind = playInfo.string("kind")
-        onStep("play-info $contentType/$contentId -> kind ${kind ?: "tanpa kind"}")
+        onStep("play-info $contentType/$contentId -> HTTP ${playInfoRes.status}, kind ${kind ?: "tanpa kind"}")
         if (playInfo.string("gateToken") == null && playInfo.string("claim") == null) {
             throw IdlixException("Failed to obtain play info for $contentType/$contentId")
         }
@@ -394,12 +424,35 @@ object IdlixRepository {
             }.toString()
             val claimHeaders = mutableMapOf("Content-Type" to "application/json")
             if (didCookie.isNotEmpty()) claimHeaders["Cookie"] = didCookie
-            val claimRes = api.request(
-                endpoint = "/watch/session/claim",
-                method = HttpMethod.Post,
-                headers = claimHeaders,
-                body = claimBody,
+            // Ringkasan request claim untuk Diagnostik: nama header dan
+            // nama cookie saja, nilai token dan cookie tidak pernah dicetak.
+            val claimCookieNames = (
+                IdlixCookieJar.cookieNames() +
+                    if (didCookie.isNotEmpty()) listOf("did") else emptyList()
+                ).distinct()
+            onStep("claim -> request POST /watch/session/claim")
+            onStep(
+                "claim -> header: User-Agent terpasang, " +
+                    "X-Idlix-Device ${if (IdlixApi.deviceIdHeader() != null) "terpasang" else "tidak terpasang"}, " +
+                    "Authorization ${if (IdlixSession.accessToken != null) "ada" else "tidak ada"}, " +
+                    "Cookie: ${if (claimCookieNames.isEmpty()) "tidak ada" else claimCookieNames.joinToString(", ")}",
             )
+            onStep(
+                "claim -> body field: " +
+                    (api.parseJsonObject(claimBody)?.keys?.joinToString(", ") ?: "-"),
+            )
+            val claimRes = try {
+                api.request(
+                    endpoint = "/watch/session/claim",
+                    method = HttpMethod.Post,
+                    headers = claimHeaders,
+                    body = claimBody,
+                )
+            } catch (e: IdlixHttpException) {
+                onStep("claim -> HTTP ${e.status}: ${idlixTraceSnippet(e.body)}")
+                throw e
+            }
+            onStep("claim -> HTTP ${claimRes.status}: ${idlixTraceSnippet(claimRes.body)}")
             val parsedClaim = api.parseJsonObject(claimRes.body)
             if (parsedClaim == null || parsedClaim.string("claim") == null) {
                 throw IdlixException("Playback gate claim failed: ${claimRes.body}")
@@ -432,9 +485,13 @@ object IdlixRepository {
                     headers = refreshHeaders,
                     body = refreshBody,
                 )
+                onStep("refresh-claim -> HTTP ${refreshRes.status}: ${idlixTraceSnippet(refreshRes.body)}")
                 api.parseJsonObject(refreshRes.body)
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: IdlixHttpException) {
+                onStep("refresh-claim -> HTTP ${e.status}: ${idlixTraceSnippet(e.body)}")
+                null
             } catch (e: Throwable) {
                 null
             }
@@ -462,12 +519,19 @@ object IdlixRepository {
             "Cache-Control" to "no-store",
         )
         if (didCookie.isNotEmpty()) redeemHeaders["Cookie"] = didCookie
-        val streamInfoRes = api.request(
-            endpoint = redeemUrl,
-            method = HttpMethod.Post,
-            headers = redeemHeaders,
-            body = redeemBody,
-        )
+        onStep("redeem -> request POST $redeemUrl")
+        val streamInfoRes = try {
+            api.request(
+                endpoint = redeemUrl,
+                method = HttpMethod.Post,
+                headers = redeemHeaders,
+                body = redeemBody,
+            )
+        } catch (e: IdlixHttpException) {
+            onStep("redeem -> HTTP ${e.status}: ${idlixTraceSnippet(e.body)}")
+            throw e
+        }
+        onStep("redeem -> HTTP ${streamInfoRes.status}: ${idlixTraceSnippet(streamInfoRes.body)}")
         val streamInfo = api.parseJsonObject(streamInfoRes.body)
             ?: throw IdlixException("Failed to redeem stream: ${streamInfoRes.body}")
         val redeemCode = streamInfo.string("code")

@@ -12,4 +12,6 @@ internal expect object IdlixSessionStorage {
     fun saveCookies(serialized: String)
     fun loadAccessToken(): String?
     fun saveAccessToken(token: String?)
+    fun loadBootstrapRecord(): String?
+    fun saveBootstrapRecord(record: String?)
 }
